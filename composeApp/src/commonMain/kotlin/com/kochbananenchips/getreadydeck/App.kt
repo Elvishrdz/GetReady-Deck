@@ -1,0 +1,3859 @@
+package com.kochbananenchips.getreadydeck
+
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.Dp
+import com.kochbananenchips.getreadydeck.components.*
+import com.kochbananenchips.getreadydeck.model.*
+import com.kochbananenchips.getreadydeck.repository.FileCaseRepository
+import com.kochbananenchips.getreadydeck.theme.*
+import com.kochbananenchips.getreadydeck.viewmodel.*
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+enum class Screen {
+    MAIN_MENU,
+    SESSION_CONFIG,
+    STUDY_SESSION,
+    CREATE_CASE,
+    GET_READY_DECK
+}
+
+@Composable
+fun App(storageDir: String = ".") {
+    val repository = remember { FileCaseRepository(storageDir) }
+    val studyViewModel = remember { StudyViewModel(repository) }
+    val createViewModel = remember { CreateCaseViewModel(repository) }
+    val getReadyDeckViewModel = remember { GetReadyDeckViewModel(repository) }
+
+    var currentScreen by remember { mutableStateOf(Screen.MAIN_MENU) }
+
+    GetReadyDeckTheme {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(colors = listOf(DarkBgStart, DarkBgEnd))
+                )
+        ) {
+            AnimatedContent(
+                targetState = currentScreen,
+                modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+                transitionSpec = {
+                    fadeIn() togetherWith fadeOut()
+                }
+            ) { screen ->
+                when (screen) {
+                    Screen.MAIN_MENU -> MainMenuScreen(
+                        studyViewModel = studyViewModel,
+                        onCreateCaseClick = { currentScreen = Screen.CREATE_CASE },
+                        onStartSessionClick = {
+                            currentScreen = Screen.SESSION_CONFIG
+                        },
+                        onGetReadyDeckClick = {
+                            currentScreen = Screen.GET_READY_DECK
+                        }
+                    )
+                    Screen.SESSION_CONFIG -> SessionConfigScreen(
+                        viewModel = studyViewModel,
+                        onBackClick = { currentScreen = Screen.MAIN_MENU },
+                        onStartMatchClick = { config ->
+                            studyViewModel.startNewSession(config)
+                            currentScreen = Screen.STUDY_SESSION
+                        }
+                    )
+                    Screen.STUDY_SESSION -> StudySessionScreen(
+                        viewModel = studyViewModel,
+                        onBackToMenu = { currentScreen = Screen.MAIN_MENU }
+                    )
+                    Screen.CREATE_CASE -> CreateCaseScreen(
+                        viewModel = createViewModel,
+                        onBackClick = { currentScreen = Screen.MAIN_MENU }
+                    )
+                    Screen.GET_READY_DECK -> GetReadyDeckScreen(
+                        viewModel = getReadyDeckViewModel,
+                        onBackClick = { currentScreen = Screen.MAIN_MENU }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MainMenuShaderBackground(modifier: Modifier = Modifier) {
+    val infiniteTransition = rememberInfiniteTransition()
+    val time by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 2f * kotlin.math.PI.toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(12000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        )
+    )
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val width = size.width
+        val height = size.height
+        if (width == 0f || height == 0f) return@Canvas
+
+        // Draw deep base background color
+        drawRect(color = DarkBgStart)
+
+        // Glow Blob 1: Cyan Orbiting
+        val x1 = width * (0.5f + 0.25f * kotlin.math.cos(time.toDouble()).toFloat())
+        val y1 = height * (0.4f + 0.2f * kotlin.math.sin(time.toDouble() * 1.5).toFloat())
+        val radius1 = width.coerceAtLeast(height) * 0.45f
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(NeonCyan.copy(alpha = 0.22f), Color.Transparent),
+                center = Offset(x1, y1),
+                radius = radius1
+            ),
+            center = Offset(x1, y1),
+            radius = radius1
+        )
+
+        // Glow Blob 2: Magenta Orbiting
+        val x2 = width * (0.5f + 0.25f * kotlin.math.sin(time.toDouble() * 1.2).toFloat())
+        val y2 = height * (0.6f + 0.2f * kotlin.math.cos(time.toDouble()).toFloat())
+        val radius2 = width.coerceAtLeast(height) * 0.5f
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(NeonMagenta.copy(alpha = 0.22f), Color.Transparent),
+                center = Offset(x2, y2),
+                radius = radius2
+            ),
+            center = Offset(x2, y2),
+            radius = radius2
+        )
+
+        // Glow Blob 3: Neon Blue Floating
+        val x3 = width * (0.3f + 0.15f * kotlin.math.cos(time.toDouble() * 0.8).toFloat())
+        val y3 = height * (0.3f + 0.15f * kotlin.math.sin(time.toDouble() * 0.8).toFloat())
+        val radius3 = width.coerceAtLeast(height) * 0.35f
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(NeonBlue.copy(alpha = 0.18f), Color.Transparent),
+                center = Offset(x3, y3),
+                radius = radius3
+            ),
+            center = Offset(x3, y3),
+            radius = radius3
+        )
+
+        // Floating particle shader overlay
+        val particleCount = 18
+        for (i in 0 until particleCount) {
+            val px = width * ((i * 7 + time * 12) % 100) / 100f
+            val py = height * (1f - ((i * 13 + time * 38) % 100) / 100f)
+            val pRadius = 2.dp.toPx() + (i % 3) * 2.dp.toPx()
+            val pAlpha = 0.04f + (i % 4) * 0.03f * (0.5f + 0.5f * kotlin.math.sin(time.toDouble() * 2.0 + i).toFloat())
+            
+            drawCircle(
+                color = if (i % 2 == 0) NeonCyan.copy(alpha = pAlpha) else NeonMagenta.copy(alpha = pAlpha),
+                center = Offset(px, py),
+                radius = pRadius
+            )
+        }
+    }
+}
+
+@Composable
+fun MainMenuScreen(
+    studyViewModel: StudyViewModel,
+    onCreateCaseClick: () -> Unit,
+    onStartSessionClick: () -> Unit,
+    onGetReadyDeckClick: () -> Unit
+) {
+    val sessionState by studyViewModel.state.collectAsState()
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        MainMenuShaderBackground()
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+        // App Title / Logo Area
+        Box(
+            modifier = Modifier
+                .size(100.dp)
+                .clip(CircleShape)
+                .background(Brush.radialGradient(colors = listOf(NeonCyan.copy(alpha = 0.2f), Color.Transparent)))
+                .border(2.dp, Brush.linearGradient(colors = listOf(NeonCyan, NeonMagenta)), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "G",
+                color = TextPrimary,
+                fontSize = 48.sp,
+                fontWeight = FontWeight.Black
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Text(
+            text = "GetReadyDeck",
+            style = AppTypography.titleLarge.copy(fontSize = 32.sp),
+            fontWeight = FontWeight.Black,
+            textAlign = TextAlign.Center
+        )
+
+        Text(
+            text = "Interactive Gamified Prep Cards",
+            style = AppTypography.bodyMedium,
+            textAlign = TextAlign.Center
+        )
+
+        Spacer(modifier = Modifier.height(48.dp))
+
+        // Main Action Buttons
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Start Round
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(160.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(TranslucentCardBg)
+                    .border(2.dp, Brush.linearGradient(colors = listOf(NeonCyan, NeonBlue)), RoundedCornerShape(24.dp))
+                    .clickable(onClick = onStartSessionClick)
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = "Start Round",
+                        tint = NeonCyan,
+                        modifier = Modifier.size(48.dp)
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "Start Round",
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
+                    )
+                }
+            }
+
+            // Create Case
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(160.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(TranslucentCardBg)
+                    .border(2.dp, Brush.linearGradient(colors = listOf(NeonMagenta, NeonBlue)), RoundedCornerShape(24.dp))
+                    .clickable(onClick = onCreateCaseClick)
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = "Create Case",
+                        tint = NeonMagenta,
+                        modifier = Modifier.size(48.dp)
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "Create Case",
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // GetReadyDeck / View Questions Button
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(80.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(TranslucentCardBg)
+                .border(2.dp, Brush.linearGradient(colors = listOf(NeonCyan, NeonMagenta)), RoundedCornerShape(24.dp))
+                .clickable(onClick = onGetReadyDeckClick)
+                .padding(16.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.List,
+                    contentDescription = "GetReadyDeck",
+                    tint = NeonCyan,
+                    modifier = Modifier.size(32.dp)
+                )
+                Spacer(modifier = Modifier.width(16.dp))
+                Text(
+                    text = "GetReadyDeck Library",
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 20.sp
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(32.dp))
+
+        // Quick Stats Card
+        GlassCard(
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = "Session Stats",
+                    color = NeonCyan,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceAround
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "${sessionState.cases.size}",
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 24.sp
+                        )
+                        Text(
+                            text = "Total cases",
+                            color = TextSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
+
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "${if (sessionState.cases.isEmpty()) 0 else (sessionState.score)}",
+                            color = CorrectGreen,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 24.sp
+                        )
+                        Text(
+                            text = "Last score",
+                            color = TextSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
+    }
+}
+
+@Composable
+fun StudySessionScreen(
+    viewModel: StudyViewModel,
+    onBackToMenu: () -> Unit
+) {
+    val state by viewModel.state.collectAsState()
+    val coroutineScope = rememberCoroutineScope()
+
+    if (state.isLoading) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = NeonCyan)
+        }
+        return
+    }
+
+    if (state.isSessionFinished) {
+        SummaryScreen(state = state, onBackToMenu = onBackToMenu, onRestart = { viewModel.startNewSession() })
+        return
+    }
+
+    if (state.isManualReviewing) {
+        ManualReviewScreen(viewModel = viewModel, onBackToMenu = onBackToMenu)
+        return
+    }
+
+    val currentCase = state.currentCase
+    val totalCases = state.cases.size
+    val currentIndex = state.currentIndex
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // Session Header
+        val timeText = when (state.config.timerType) {
+            TimerType.SESSION -> {
+                val mins = state.sessionTimeRemaining / 60
+                val secs = state.sessionTimeRemaining % 60
+                "$mins:${secs.toString().padStart(2, '0')}"
+            }
+            TimerType.PER_CARD -> {
+                if (state.isAtConfirmation) "" else "${state.cardTimeRemaining}s"
+            }
+            TimerType.NONE -> ""
+        }
+
+        val isLowTime = when (state.config.timerType) {
+            TimerType.SESSION -> state.sessionTimeRemaining < 60
+            TimerType.PER_CARD -> state.cardTimeRemaining <= 5
+            TimerType.NONE -> false
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            IconButton(onClick = onBackToMenu) {
+                Icon(imageVector = Icons.Default.Close, contentDescription = "Exit", tint = TextSecondary)
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = if (state.isAtConfirmation) "Confirm" else "${currentIndex + 1} / $totalCases",
+                    color = TextSecondary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+                if (timeText.isNotEmpty()) {
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Icon(
+                        imageVector = Icons.Default.Info,
+                        contentDescription = "Timer",
+                        tint = if (isLowTime) IncorrectRed else NeonCyan,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = timeText,
+                        color = if (isLowTime) IncorrectRed else NeonCyan,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+
+            IconButton(onClick = { viewModel.startNewSession(state.config) }) {
+                Icon(imageVector = Icons.Default.Refresh, contentDescription = "Restart", tint = TextSecondary)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Progress bar
+        val progress = if (totalCases > 0) (currentIndex.toFloat() / totalCases) else 0f
+        StudyProgressBar(progress = progress)
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        // Swipeable Card Wrapper
+        BoxWithConstraints(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            val widthPx = constraints.maxWidth.toFloat()
+            val offsetX = remember { Animatable(0f) }
+            var previousIndex by remember { mutableStateOf(currentIndex) }
+
+            val triggerNext = { toRight: Boolean ->
+                coroutineScope.launch {
+                    val targetX = if (toRight) widthPx else -widthPx
+                    offsetX.animateTo(targetX, animationSpec = androidx.compose.animation.core.tween(durationMillis = 350))
+                    viewModel.swipeRight()
+                }
+            }
+
+            LaunchedEffect(currentIndex) {
+                val isStep = kotlin.math.abs(currentIndex - previousIndex) == 1
+                if (currentIndex != previousIndex && isStep) {
+                    if (currentIndex > previousIndex) {
+                        // Went forward: the next card is already visible underneath, so just snap offset to 0f
+                        offsetX.snapTo(0f)
+                        previousIndex = currentIndex
+                    } else {
+                        // Went backward: slide the previous card in from the left
+                        offsetX.snapTo(-widthPx)
+                        previousIndex = currentIndex
+                        offsetX.animateTo(0f, animationSpec = androidx.compose.animation.core.tween(durationMillis = 350, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                    }
+                } else {
+                    offsetX.snapTo(0f)
+                    previousIndex = currentIndex
+                }
+            }
+
+            // 1. Underneath Card
+            val nextIndex = currentIndex + 1
+            if (nextIndex < state.cases.size && !state.isAtConfirmation) {
+                val nextCase = state.cases[nextIndex]
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val isStep = kotlin.math.abs(currentIndex - previousIndex) == 1
+                            val currentProgress = when {
+                                currentIndex == previousIndex -> (kotlin.math.abs(offsetX.value) / widthPx).coerceIn(0f, 1f)
+                                currentIndex > previousIndex || !isStep -> 0f
+                                else -> 1f
+                            }
+                            val scale = 0.95f + (0.05f * currentProgress)
+                            val alpha = 0.8f + (0.2f * currentProgress)
+
+                            scaleX = scale
+                            scaleY = scale
+                            this.alpha = alpha
+                        }
+                ) {
+                    CaseCardContent(
+                        case = nextCase,
+                        state = state.copy(
+                            currentIndex = nextIndex,
+                            submittedCases = state.submittedCases - nextCase.id
+                        ),
+                        viewModel = viewModel,
+                        onNextClick = {}
+                    )
+                }
+            } else if (currentIndex < state.cases.size && !state.isAtConfirmation) {
+                // Render ConfirmationCardContent underneath if next screen is Confirmation
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val isStep = kotlin.math.abs(currentIndex - previousIndex) == 1
+                            val currentProgress = when {
+                                currentIndex == previousIndex -> (kotlin.math.abs(offsetX.value) / widthPx).coerceIn(0f, 1f)
+                                currentIndex > previousIndex || !isStep -> 0f
+                                else -> 1f
+                            }
+                            val scale = 0.95f + (0.05f * currentProgress)
+                            val alpha = 0.8f + (0.2f * currentProgress)
+
+                            scaleX = scale
+                            scaleY = scale
+                            this.alpha = alpha
+                        }
+                ) {
+                    ConfirmationCardContent(
+                        onConfirm = {},
+                        onSwipeBack = {}
+                    )
+                }
+            }
+
+            // 2. Top Card
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val isStep = kotlin.math.abs(currentIndex - previousIndex) == 1
+                        translationX = when {
+                            currentIndex == previousIndex -> offsetX.value
+                            currentIndex > previousIndex || !isStep -> 0f
+                            else -> -widthPx
+                        }
+                        rotationZ = when {
+                            currentIndex == previousIndex -> offsetX.value / 25f
+                            currentIndex > previousIndex || !isStep -> 0f
+                            else -> -widthPx / 25f
+                        }
+                    }
+                    .pointerInput(currentIndex) {
+                        detectDragGestures(
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                coroutineScope.launch {
+                                    offsetX.snapTo(offsetX.value + dragAmount.x)
+                                }
+                            },
+                            onDragEnd = {
+                                coroutineScope.launch {
+                                    val threshold = widthPx * 0.3f
+                                    if (offsetX.value > threshold) {
+                                        triggerNext(true)
+                                    } else if (offsetX.value < -threshold) {
+                                        triggerNext(false)
+                                    } else {
+                                        offsetX.animateTo(0f)
+                                    }
+                                }
+                            }
+                        )
+                    }
+            ) {
+                if (state.isAtConfirmation) {
+                    ConfirmationCardContent(
+                        onConfirm = { viewModel.confirmFinalization() },
+                        onSwipeBack = { viewModel.swipeLeft() }
+                    )
+                } else if (currentCase != null) {
+                    CaseCardContent(
+                        case = currentCase,
+                        state = state,
+                        viewModel = viewModel,
+                        onNextClick = { triggerNext(true) }
+                    )
+                }
+            }
+        }
+
+        if (currentIndex > 0) {
+            Spacer(modifier = Modifier.height(16.dp))
+            NeonButton(
+                text = "← Rollback Card",
+                onClick = {
+                    viewModel.swipeLeft()
+                },
+                modifier = Modifier.fillMaxWidth(0.5f),
+                borderColorStart = NeonMagenta,
+                borderColorEnd = NeonBlue
+            )
+        }
+    }
+}
+@Composable
+fun CaseCardContent(
+    case: Case,
+    state: StudySessionState,
+    viewModel: StudyViewModel,
+    onNextClick: () -> Unit
+) {
+    val isSubmitted = state.submittedCases.contains(case.id)
+    val isCorrect = state.gradedAnswers[case.id]
+    val userAnswers = state.userSelections[case.id] ?: emptyList()
+    val isEvaluationConfirmed = state.confirmedEvaluations.contains(case.id)
+
+    val scrollState = rememberScrollState()
+
+    LaunchedEffect(isEvaluationConfirmed) {
+        if (isEvaluationConfirmed) {
+            scrollState.animateScrollTo(scrollState.maxValue)
+        }
+    }
+
+    val cardBorder = if (isSubmitted) {
+        val isSelfEvaluated = case is SelfEvaluatedCase
+        if (isSelfEvaluated && state.config.revealAnswersImmediately && !isEvaluationConfirmed) {
+            Color(0xFFFF9800) // Neutral Orange mode for pending grading self-evaluated cards
+        } else {
+            if (isCorrect == true) CorrectGreen else IncorrectRed
+        }
+    } else TranslucentCardBorder
+
+    GlassCard(
+        modifier = Modifier.fillMaxSize(),
+        borderColor = cardBorder
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+        ) {
+            // Case Title
+            Text(
+                text = when (case.type) {
+                    "multiple_choice" -> "Multiple Choice"
+                    "image_choice" -> "Image Option"
+                    "fill_in_the_blank" -> "Fill in the Blank"
+                    else -> "Unknown Case"
+                },
+                color = NeonCyan,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Renderer Dispatcher
+            CaseRenderer(
+                case = case,
+                userAnswers = userAnswers,
+                isSubmitted = isSubmitted,
+                isCorrect = isCorrect,
+                onAnswerChanged = { updatedAnswers ->
+                    // Set selections directly
+                    viewModel.selectMultipleChoiceOption(case.id, "", false) // dummy clear
+                    // Set updated selections
+                    updatedAnswers.forEachIndexed { idx, value ->
+                        viewModel.selectMultipleChoiceOption(case.id, value, isMultiSelect = true)
+                    }
+                },
+                viewModel = viewModel
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Action / Result Bar
+            if (!isSubmitted) {
+                val hasSelection = when (case) {
+                    is MultipleChoiceCase -> userAnswers.isNotEmpty()
+                    is ImageChoiceCase -> userAnswers.isNotEmpty()
+                    is FillInTheBlankCase -> userAnswers.all { it.isNotBlank() }
+                    is SelfEvaluatedCase -> {
+                        val expected = case.expectedAnswersCount
+                        userAnswers.size == expected && userAnswers.all { it.isNotBlank() }
+                    }
+                    else -> false
+                }
+
+                NeonButton(
+                    text = "Submit Answer",
+                    enabled = hasSelection,
+                    onClick = { viewModel.submitAnswer() },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else {
+                val isSelfEvaluated = case is SelfEvaluatedCase
+                val isEvaluationConfirmed = state.confirmedEvaluations.contains(case.id)
+
+                if (isSelfEvaluated && !isEvaluationConfirmed) {
+                    val reviews = state.selfEvaluationReviews[case.id] ?: emptyList()
+                    val expected = (case as SelfEvaluatedCase).expectedAnswersCount
+                    val isGradingComplete = reviews.size >= expected && reviews.take(expected).all { it != null }
+
+                    NeonButton(
+                        text = "Confirmar Calificación",
+                        enabled = isGradingComplete,
+                        onClick = { viewModel.confirmEvaluation(case.id) },
+                        modifier = Modifier.fillMaxWidth(),
+                        borderColorStart = NeonCyan,
+                        borderColorEnd = NeonBlue
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (isCorrect == true) CorrectGreenBg else IncorrectRedBg)
+                            .padding(16.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = if (isCorrect == true) Icons.Default.Check else Icons.Default.Close,
+                                contentDescription = null,
+                                tint = if (isCorrect == true) CorrectGreen else IncorrectRed
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isCorrect == true) "Correct!" else "Wrong Answer",
+                                color = if (isCorrect == true) CorrectGreen else IncorrectRed,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 18.sp
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = case.explanation,
+                            style = AppTypography.bodyMedium.copy(color = TextPrimary)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    val isLastCase = state.currentIndex == state.cases.size - 1
+                    NeonButton(
+                        text = if (isLastCase) "Finalize Session \u2192" else "Next Case \u2192",
+                        onClick = onNextClick,
+                        modifier = Modifier.fillMaxWidth(),
+                        borderColorStart = NeonCyan,
+                        borderColorEnd = NeonBlue
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun CaseRenderer(
+    case: Case,
+    userAnswers: List<String>,
+    isSubmitted: Boolean,
+    isCorrect: Boolean?,
+    onAnswerChanged: (List<String>) -> Unit,
+    viewModel: StudyViewModel
+) {
+    when (case) {
+        is MultipleChoiceCase -> {
+            Text(
+                text = case.question,
+                style = AppTypography.titleLarge.copy(fontSize = 20.sp),
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                case.options.forEachIndexed { index, option ->
+                    val isSelected = userAnswers.contains(index.toString())
+                    
+                    // Highlight correct/incorrect indices when submitted
+                    val chipCorrectState = if (isSubmitted) {
+                        case.correctIndices.contains(index)
+                    } else null
+
+                    SelectionChip(
+                        text = option,
+                        isSelected = isSelected,
+                        isCorrect = chipCorrectState,
+                        onClick = {
+                            if (!isSubmitted) {
+                                val isMulti = case.correctIndices.size > 1
+                                viewModel.selectMultipleChoiceOption(case.id, index.toString(), isMulti)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+        is ImageChoiceCase -> {
+            Text(
+                text = case.question,
+                style = AppTypography.titleLarge.copy(fontSize = 20.sp),
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val isNarrow = maxWidth < 500.dp
+                if (isNarrow) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        case.options.forEachIndexed { index, option ->
+                            val isSelected = userAnswers.contains(index.toString())
+                            val chipCorrectState = if (isSubmitted) {
+                                case.correctIndices.contains(index)
+                            } else null
+
+                            SelectionChip(
+                                text = option.label,
+                                isSelected = isSelected,
+                                isCorrect = chipCorrectState,
+                                onClick = {
+                                    if (!isSubmitted) {
+                                        val isMulti = case.correctIndices.size > 1
+                                        viewModel.selectMultipleChoiceOption(case.id, index.toString(), isMulti)
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(80.dp)
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        case.options.forEachIndexed { index, option ->
+                            val isSelected = userAnswers.contains(index.toString())
+                            val chipCorrectState = if (isSubmitted) {
+                                case.correctIndices.contains(index)
+                            } else null
+
+                            SelectionChip(
+                                text = option.label,
+                                isSelected = isSelected,
+                                isCorrect = chipCorrectState,
+                                onClick = {
+                                    if (!isSubmitted) {
+                                        val isMulti = case.correctIndices.size > 1
+                                        viewModel.selectMultipleChoiceOption(case.id, index.toString(), isMulti)
+                                    }
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(100.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        is FillInTheBlankCase -> {
+            // Fill in the blank dynamic renderer
+            val splitText = case.textWithBlanks.split("[blank]")
+            val totalBlanks = splitText.size - 1
+
+            // Active blank input tracking
+            var activeBlankIndex by remember { mutableStateOf(0) }
+
+            // Ensure selections has spaces matching the blanks count
+            val selections = remember(case.id, userAnswers) {
+                if (userAnswers.size == totalBlanks) userAnswers else List(totalBlanks) { "" }
+            }
+
+            // Word text compilation
+            Text(
+                text = "Tap options below to fill the blanks in order:",
+                color = TextSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Main Text block with fillable gaps
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.04f))
+                    .padding(16.dp),
+                mainAxisSpacing = 8.dp,
+                crossAxisSpacing = 8.dp
+            ) {
+                splitText.forEachIndexed { idx, text ->
+                    if (text.isNotEmpty()) {
+                        Text(
+                            text = text,
+                            style = AppTypography.bodyLarge
+                        )
+                    }
+                    if (idx < totalBlanks) {
+                        val word = selections.getOrNull(idx) ?: ""
+                        val isCorrectBlank = if (isSubmitted) {
+                            case.correctAnswers.getOrNull(idx) == word
+                        } else null
+
+                        val borderColor = when {
+                            isCorrectBlank == true -> CorrectGreen
+                            isCorrectBlank == false -> IncorrectRed
+                            activeBlankIndex == idx -> NeonCyan
+                            else -> TranslucentCardBorder
+                        }
+
+                        val bg = when {
+                            isCorrectBlank == true -> CorrectGreenBg
+                            isCorrectBlank == false -> IncorrectRedBg
+                            word.isNotEmpty() -> NeonCyan.copy(alpha = 0.1f)
+                            else -> Color.Black.copy(alpha = 0.3f)
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(bg)
+                                .border(1.5.dp, borderColor, RoundedCornerShape(8.dp))
+                                .clickable(enabled = !isSubmitted) {
+                                    activeBlankIndex = idx
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = word.ifEmpty { "_____" },
+                                color = if (word.isNotEmpty()) TextPrimary else TextSecondary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Pool options
+            if (!isSubmitted) {
+                Text(text = "Word Pool Options:", color = TextSecondary, fontSize = 12.sp)
+                Spacer(modifier = Modifier.height(10.dp))
+
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    mainAxisSpacing = 8.dp,
+                    crossAxisSpacing = 8.dp
+                ) {
+                    case.options.forEach { word ->
+                        val isUsed = selections.contains(word)
+
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isUsed) Color.Transparent else TranslucentCardBg)
+                                .border(
+                                    1.dp,
+                                    if (isUsed) TranslucentCardBorder.copy(alpha = 0.3f) else TranslucentCardBorder,
+                                    RoundedCornerShape(12.dp)
+                                )
+                                .clickable(enabled = !isUsed) {
+                                    // Set word in active blank
+                                    viewModel.selectFillInTheBlankWord(case.id, activeBlankIndex, word, totalBlanks)
+                                    // Shift active blank to next empty index
+                                    val nextEmpty = selections
+                                        .toMutableList()
+                                        .apply { set(activeBlankIndex, word) }
+                                        .indexOfFirst { it.isEmpty() }
+                                    if (nextEmpty != -1) {
+                                        activeBlankIndex = nextEmpty
+                                    }
+                                }
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = word,
+                                color = if (isUsed) TextSecondary.copy(alpha = 0.4f) else TextPrimary,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(
+                        onClick = {
+                            for (i in 0 until totalBlanks) {
+                                viewModel.selectFillInTheBlankWord(case.id, i, "", totalBlanks)
+                            }
+                            activeBlankIndex = 0
+                        }
+                    ) {
+                        Text("Clear Blanks", color = NeonMagenta, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+        is UnknownCase -> {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Icon(
+                    imageVector = Icons.Default.Info,
+                    contentDescription = null,
+                    tint = NeonMagenta,
+                    modifier = Modifier.size(48.dp)
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "New Case Format",
+                    style = AppTypography.titleLarge,
+                    color = NeonMagenta
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = case.explanation,
+                    textAlign = TextAlign.Center,
+                    color = TextSecondary
+                )
+            }
+        }
+        is PlaceholderCase -> {
+            Box(
+                modifier = Modifier.fillMaxWidth().height(150.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(color = NeonCyan)
+            }
+        }
+        is SelfEvaluatedCase -> {
+            Text(
+                text = case.question,
+                style = AppTypography.titleLarge.copy(fontSize = 20.sp),
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+
+            val expectedCount = case.expectedAnswersCount
+            val selections = userAnswers.take(expectedCount) + List((expectedCount - userAnswers.size).coerceAtLeast(0)) { "" }
+
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                for (i in 0 until expectedCount) {
+                    val currentVal = selections[i]
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "Respuesta ${i + 1}:",
+                            color = TextSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        OutlinedTextField(
+                            value = currentVal,
+                            onValueChange = { newValue ->
+                                if (!isSubmitted) {
+                                    viewModel.updateSelfEvaluatedAnswer(case.id, i, newValue, expectedCount)
+                                }
+                            },
+                            enabled = !isSubmitted,
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = { Text("Escribe tu respuesta aquí...", color = TextSecondary.copy(alpha = 0.5f)) },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = NeonCyan,
+                                unfocusedBorderColor = TranslucentCardBorder,
+                                disabledBorderColor = TranslucentCardBorder.copy(alpha = 0.5f),
+                                disabledTextColor = TextPrimary.copy(alpha = 0.8f),
+                                focusedTextColor = TextPrimary,
+                                unfocusedTextColor = TextPrimary
+                            )
+                        )
+                    }
+                }
+            }
+
+            // Inline solutions evaluation
+            if (isSubmitted && viewModel.state.collectAsState().value.config.revealAnswersImmediately) {
+                Spacer(modifier = Modifier.height(20.dp))
+                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(TranslucentCardBorder))
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Text(
+                    text = "Revisión de Respuestas",
+                    color = NeonCyan,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+                Text(
+                    text = "Compara lo que escribiste con las soluciones y califica cada una:",
+                    color = TextSecondary,
+                    fontSize = 12.sp
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+
+                val stateVal = viewModel.state.collectAsState().value
+                val reviews = stateVal.selfEvaluationReviews[case.id] ?: List(expectedCount) { null }
+
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    for (i in 0 until expectedCount) {
+                        val answerText = selections[i]
+                        val isChecked = if (i < reviews.size) reviews[i] else null
+                        
+                        val rowBg = when (isChecked) {
+                            true -> CorrectGreen.copy(alpha = 0.1f)
+                            false -> NeonMagenta.copy(alpha = 0.1f)
+                            null -> Color.White.copy(alpha = 0.02f)
+                        }
+                        
+                        val rowBorder = when (isChecked) {
+                            true -> CorrectGreen.copy(alpha = 0.3f)
+                            false -> NeonMagenta.copy(alpha = 0.3f)
+                            null -> TranslucentCardBorder
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(rowBg)
+                                .border(1.dp, rowBorder, RoundedCornerShape(10.dp))
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Tu Respuesta ${i + 1}",
+                                    color = TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = if (answerText.isBlank()) "(Vacío)" else answerText,
+                                    color = TextPrimary,
+                                    fontSize = 14.sp
+                                )
+                            }
+                            
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (isChecked == true) CorrectGreen else Color.White.copy(alpha = 0.05f))
+                                        .clickable {
+                                            viewModel.toggleSelfEvaluatedGrading(case.id, i, true, expectedCount)
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text("Correcta", color = if (isChecked == true) DarkBgStart else TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(if (isChecked == false) NeonMagenta else Color.White.copy(alpha = 0.05f))
+                                        .clickable {
+                                            viewModel.toggleSelfEvaluatedGrading(case.id, i, false, expectedCount)
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                                ) {
+                                    Text("Incorrecta", color = if (isChecked == false) TextPrimary else TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                    text = "Respuestas Correctas Sugeridas:",
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    case.solutions.forEach { solution ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("•", color = NeonCyan, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 8.dp))
+                            Text(text = solution, color = TextSecondary, fontSize = 13.sp)
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+@Composable
+fun ConfirmationCardContent(
+    onConfirm: () -> Unit,
+    onSwipeBack: () -> Unit
+) {
+    NeonBorderCard(
+        modifier = Modifier.fillMaxSize(),
+        activeColorStart = NeonCyan,
+        activeColorEnd = NeonMagenta
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Check,
+                contentDescription = null,
+                tint = NeonCyan,
+                modifier = Modifier
+                    .size(64.dp)
+                    .border(2.dp, NeonCyan, CircleShape)
+                    .padding(8.dp)
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Text(
+                text = "Session Complete!",
+                style = AppTypography.titleLarge.copy(fontSize = 24.sp),
+                fontWeight = FontWeight.Black,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = "You have answered all questions. Ready to calculate your score and view the results summary?",
+                style = AppTypography.bodyMedium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+
+            Spacer(modifier = Modifier.height(36.dp))
+
+            NeonButton(
+                text = "See Results Summary",
+                onClick = onConfirm,
+                modifier = Modifier.fillMaxWidth(),
+                borderColorStart = NeonCyan,
+                borderColorEnd = NeonMagenta
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            TextButton(onClick = onSwipeBack) {
+                Text(
+                    text = "\u2190 Click to Review Questions",
+                    color = TextSecondary,
+                    fontSize = 14.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SummaryScreen(
+    state: StudySessionState,
+    onBackToMenu: () -> Unit,
+    onRestart: () -> Unit
+) {
+    val scrollState = rememberScrollState()
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(scrollState)
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "Results Summary",
+            style = AppTypography.titleLarge.copy(fontSize = 30.sp),
+            fontWeight = FontWeight.Black
+        )
+
+        if (state.isTimeUp) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(IncorrectRedBg)
+                    .border(1.dp, IncorrectRed, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = "TIME EXPIRED",
+                    color = IncorrectRed,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(32.dp))
+
+        // Circular Score display
+        Box(
+            modifier = Modifier
+                .size(160.dp)
+                .clip(CircleShape)
+                .background(TranslucentCardBg)
+                .border(4.dp, Brush.linearGradient(colors = listOf(NeonCyan, NeonMagenta)), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "${state.correctCount} / ${state.cases.size}",
+                    color = TextPrimary,
+                    fontSize = 36.sp,
+                    fontWeight = FontWeight.Black
+                )
+                Text(
+                    text = "Score",
+                    color = TextSecondary,
+                    fontSize = 14.sp
+                )
+            }
+        }
+
+        if (!state.isTimeUp) {
+            val elapsedMins = state.sessionTimeElapsed / 60
+            val elapsedSecs = state.sessionTimeElapsed % 60
+            val timeString = if (elapsedMins > 0) {
+                "$elapsedMins m $elapsedSecs s"
+            } else {
+                "$elapsedSecs s"
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "Total Time: $timeString",
+                color = NeonCyan,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        Spacer(modifier = Modifier.height(40.dp))
+
+        // Breakdowns
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Correct Card
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.04f))
+                    .border(1.dp, CorrectGreen.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(text = "${state.correctCount}", color = CorrectGreen, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    Text(text = "Correct", color = TextSecondary, fontSize = 12.sp)
+                }
+            }
+
+            // Wrong Card
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.04f))
+                    .border(1.dp, IncorrectRed.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(text = "${state.wrongCount}", color = IncorrectRed, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    Text(text = "Wrong", color = TextSecondary, fontSize = 12.sp)
+                }
+            }
+
+            // Skipped Card
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.04f))
+                    .border(1.dp, TranslucentCardBorder, RoundedCornerShape(16.dp))
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(text = "${state.skippedCount}", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    Text(text = "Skipped", color = TextSecondary, fontSize = 12.sp)
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(48.dp))
+
+        NeonButton(
+            text = "Back to Menu",
+            onClick = onBackToMenu,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        TextButton(onClick = onRestart) {
+            Text(text = "Start Another Session", color = NeonCyan, fontWeight = FontWeight.Bold)
+        }
+
+        Spacer(modifier = Modifier.height(32.dp))
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(TranslucentCardBorder)
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Text(
+            text = "Review Answers",
+            style = AppTypography.titleLarge.copy(fontSize = 22.sp),
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.align(Alignment.Start)
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        state.cases.forEachIndexed { index, case ->
+            val userAnswers = state.userSelections[case.id] ?: emptyList()
+            val isCorrect = state.gradedAnswers[case.id]
+            val isSkipped = state.skippedCases.contains(case.id)
+            val reviews = state.selfEvaluationReviews[case.id] ?: emptyList()
+            ReviewCaseItem(
+                index = index,
+                case = case,
+                userAnswers = userAnswers,
+                isCorrect = isCorrect,
+                isSkipped = isSkipped,
+                reviews = reviews
+            )
+        }
+    }
+}
+
+@Composable
+fun ReviewCaseItem(
+    index: Int,
+    case: Case,
+    userAnswers: List<String>,
+    isCorrect: Boolean?,
+    isSkipped: Boolean,
+    reviews: List<Boolean?> = emptyList()
+) {
+    val statusColor = when {
+        isSkipped -> TextSecondary
+        isCorrect == true -> CorrectGreen
+        else -> IncorrectRed
+    }
+    val statusText = when {
+        isSkipped -> "Skipped"
+        isCorrect == true -> "Correct"
+        else -> "Incorrect"
+    }
+    val statusBg = when {
+        isSkipped -> Color.White.copy(alpha = 0.05f)
+        isCorrect == true -> CorrectGreenBg
+        else -> IncorrectRedBg
+    }
+
+    GlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        borderColor = statusColor.copy(alpha = 0.4f)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Case ${index + 1}: ${when (case.type) {
+                        "multiple_choice" -> "Choice"
+                        "image_choice" -> "Image Option"
+                        "fill_in_the_blank" -> "Fill in Blank"
+                        "self_evaluated" -> "Autoevaluación"
+                        else -> "Unknown"
+                    }}",
+                    color = NeonCyan,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(statusBg)
+                        .border(1.dp, statusColor.copy(alpha = 0.8f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = statusText,
+                        color = statusColor,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Question Text
+            val questionText = when (case) {
+                is MultipleChoiceCase -> case.question
+                is ImageChoiceCase -> case.question
+                is FillInTheBlankCase -> case.textWithBlanks
+                is SelfEvaluatedCase -> case.question
+                else -> ""
+            }
+            Text(
+                text = questionText,
+                color = TextPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Answers Comparison
+            when (case) {
+                is MultipleChoiceCase -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        case.options.forEachIndexed { optIdx, optText ->
+                            val optIdxStr = optIdx.toString()
+                            val userSelected = userAnswers.contains(optIdxStr)
+                            val isOptCorrect = case.correctIndices.contains(optIdx)
+
+                            val borderCol = when {
+                                isOptCorrect -> CorrectGreen.copy(alpha = 0.6f)
+                                userSelected && !isOptCorrect -> IncorrectRed.copy(alpha = 0.6f)
+                                else -> TranslucentCardBorder
+                            }
+
+                            val bgCol = when {
+                                isOptCorrect -> CorrectGreenBg
+                                userSelected && !isOptCorrect -> IncorrectRedBg
+                                else -> Color.Transparent
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(bgCol)
+                                    .border(1.dp, borderCol, RoundedCornerShape(8.dp))
+                                    .padding(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (isOptCorrect || userSelected) {
+                                    Icon(
+                                        imageVector = if (isOptCorrect) Icons.Default.Check else Icons.Default.Close,
+                                        contentDescription = null,
+                                        tint = if (isOptCorrect) CorrectGreen else IncorrectRed,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .border(1.dp, TranslucentCardBorder, CircleShape)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                }
+                                Text(
+                                    text = optText,
+                                    color = if (isOptCorrect) CorrectGreen else if (userSelected) IncorrectRed else TextPrimary,
+                                    fontSize = 14.sp
+                                )
+                            }
+                        }
+                    }
+                }
+                is ImageChoiceCase -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        case.options.forEachIndexed { optIdx, optText ->
+                            val optIdxStr = optIdx.toString()
+                            val userSelected = userAnswers.contains(optIdxStr)
+                            val isOptCorrect = case.correctIndices.contains(optIdx)
+
+                            val borderCol = when {
+                                isOptCorrect -> CorrectGreen.copy(alpha = 0.6f)
+                                userSelected && !isOptCorrect -> IncorrectRed.copy(alpha = 0.6f)
+                                else -> TranslucentCardBorder
+                            }
+
+                            val bgCol = when {
+                                isOptCorrect -> CorrectGreenBg
+                                userSelected && !isOptCorrect -> IncorrectRedBg
+                                else -> Color.Transparent
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(bgCol)
+                                    .border(1.dp, borderCol, RoundedCornerShape(8.dp))
+                                    .padding(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Option ${optIdx + 1} (${optText})",
+                                    color = if (isOptCorrect) CorrectGreen else if (userSelected) IncorrectRed else TextPrimary,
+                                    fontSize = 14.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (isOptCorrect) {
+                                    Text("Correct", color = CorrectGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                } else if (userSelected) {
+                                    Text("Your Selection", color = IncorrectRed, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+                is FillInTheBlankCase -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Your Answer: " + userAnswers.joinToString(", ") { if (it.isBlank()) "[Blank]" else it },
+                            color = statusColor,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = "Correct Answer: " + case.correctAnswers.joinToString(", "),
+                            color = CorrectGreen,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+                is SelfEvaluatedCase -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Tus Respuestas Evaluadas:",
+                            color = TextSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        for (i in 0 until case.expectedAnswersCount) {
+                            val answerText = if (i < userAnswers.size) userAnswers[i] else ""
+                            val isFieldCorrect = if (i < reviews.size) (reviews[i] == true) else false
+                            val itemColor = if (isFieldCorrect) CorrectGreen else IncorrectRed
+                            val itemBg = if (isFieldCorrect) CorrectGreenBg else IncorrectRedBg
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(itemBg)
+                                    .border(1.dp, itemColor.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                                    .padding(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                    Icon(
+                                        imageVector = if (isFieldCorrect) Icons.Default.Check else Icons.Default.Close,
+                                        contentDescription = null,
+                                        tint = itemColor,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Tu Respuesta ${i + 1}: ${if (answerText.isBlank()) "[Vacía]" else answerText}",
+                                        color = TextPrimary,
+                                        fontSize = 14.sp
+                                    )
+                                }
+                                Text(
+                                    text = if (isFieldCorrect) "Correcta" else "Incorrecta",
+                                    color = itemColor,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+                else -> {}
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Explanation
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.White.copy(alpha = 0.02f))
+                    .padding(12.dp)
+            ) {
+                Column {
+                    Text(
+                        text = "Explanation:",
+                        color = NeonCyan,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = case.explanation,
+                        color = TextSecondary,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun CreateCaseScreen(
+    viewModel: CreateCaseViewModel,
+    onBackClick: () -> Unit
+) {
+    val state by viewModel.state.collectAsState()
+    val scrollState = rememberScrollState()
+
+    LaunchedEffect(Unit) {
+        viewModel.loadExistingCategories()
+    }
+
+    // Handle Toast-like notifications for Save Results
+    LaunchedEffect(state.saveResult) {
+        if (state.saveResult is SaveCaseResult.Success) {
+            // Reset state
+            viewModel.resetSaveResult()
+            onBackClick()
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp)
+    ) {
+        // Screen Header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBackClick) {
+                Icon(imageVector = Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Create New Case",
+                style = AppTypography.titleLarge.copy(fontSize = 22.sp),
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(scrollState),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Case Type Selection
+            Text(text = "Case Type", color = TextSecondary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CaseType.values().forEach { type ->
+                    val isSelected = state.caseType == type
+                    val label = when (type) {
+                        CaseType.MULTIPLE_CHOICE -> "Choice"
+                        CaseType.IMAGE_CHOICE -> "Image Option"
+                        CaseType.FILL_IN_THE_BLANK -> "Fill in Blank"
+                        CaseType.SELF_EVALUATED -> "Autoevaluación"
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isSelected) NeonCyan.copy(alpha = 0.2f) else TranslucentCardBg)
+                            .border(1.5.dp, if (isSelected) NeonCyan else TranslucentCardBorder, RoundedCornerShape(12.dp))
+                            .clickable { viewModel.updateCaseType(type) }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (isSelected) TextPrimary else TextSecondary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+
+            // Error Display
+            if (state.saveResult is SaveCaseResult.Error) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(IncorrectRedBg)
+                        .border(1.dp, IncorrectRed, RoundedCornerShape(12.dp))
+                        .padding(12.dp)
+                ) {
+                    Text(
+                        text = (state.saveResult as SaveCaseResult.Error).message,
+                        color = IncorrectRed,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+
+            // Question / Sentence input
+            if (state.caseType == CaseType.FILL_IN_THE_BLANK) {
+                Text(
+                    text = "Template Text (Use '[blank]' where inputs should go)",
+                    color = TextSecondary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                OutlinedTextField(
+                    value = state.textWithBlanks,
+                    onValueChange = { viewModel.updateTextWithBlanks(it) },
+                    placeholder = { Text("e.g. Kotlin is a [blank] language.") },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = TranslucentCardBg,
+                        unfocusedContainerColor = TranslucentCardBg,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    )
+                )
+
+                // Fill correct answers in order
+                if (state.correctAnswers.isNotEmpty()) {
+                    Text(
+                        text = "Correct Answers (Fill order matching '[blank]')",
+                        color = TextSecondary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    state.correctAnswers.forEachIndexed { index, answer ->
+                        OutlinedTextField(
+                            value = answer,
+                            onValueChange = { viewModel.updateCorrectAnswer(index, it) },
+                            placeholder = { Text("Blank #${index + 1} Answer") },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = TranslucentCardBg,
+                                unfocusedContainerColor = TranslucentCardBg,
+                                focusedTextColor = TextPrimary,
+                                unfocusedTextColor = TextPrimary
+                            )
+                        )
+                    }
+                }
+
+                // Word Pool Editor
+                Text(
+                    text = "Distractor Words Pool (Triggers/Hints)",
+                    color = TextSecondary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                state.wordPool.forEachIndexed { index, poolWord ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = poolWord,
+                            onValueChange = { viewModel.updateWordPoolOption(index, it) },
+                            placeholder = { Text("Wrong option #${index + 1}") },
+                            modifier = Modifier.weight(1f),
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = TranslucentCardBg,
+                                unfocusedContainerColor = TranslucentCardBg,
+                                focusedTextColor = TextPrimary,
+                                unfocusedTextColor = TextPrimary
+                            )
+                        )
+                        IconButton(onClick = { viewModel.removeWordPoolOption(index) }) {
+                            Icon(imageVector = Icons.Default.Close, contentDescription = "Remove", tint = IncorrectRed)
+                        }
+                    }
+                }
+                TextButton(onClick = { viewModel.addWordPoolOption() }) {
+                    Text("+ Add Distractor", color = NeonCyan, fontWeight = FontWeight.Bold)
+                }
+
+            } else if (state.caseType == CaseType.SELF_EVALUATED) {
+                Text(
+                    text = "Question / Scenario Text",
+                    color = TextSecondary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                OutlinedTextField(
+                    value = state.questionText,
+                    onValueChange = { viewModel.updateQuestionText(it) },
+                    placeholder = { Text("e.g. Menciona 3 características de una kotlin coroutina") },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = TranslucentCardBg,
+                        unfocusedContainerColor = TranslucentCardBg,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    )
+                )
+
+                // Expected Answers Count selector
+                Text(
+                    text = "Cantidad de Respuestas Requeridas (${state.expectedAnswersCount})",
+                    color = TextSecondary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    for (c in 1..5) {
+                        val isSelected = state.expectedAnswersCount == c
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (isSelected) NeonCyan.copy(alpha = 0.2f) else TranslucentCardBg)
+                                .border(1.5.dp, if (isSelected) NeonCyan else TranslucentCardBorder, RoundedCornerShape(8.dp))
+                                .clickable { viewModel.updateExpectedAnswersCount(c) }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(text = "$c", color = if (isSelected) TextPrimary else TextSecondary, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                // Solutions list
+                Text(
+                    text = "Respuestas Correctas Sugeridas (Las soluciones correctas oficiales)",
+                    color = TextSecondary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                state.options.forEachIndexed { index, option ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "•",
+                            color = NeonCyan,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                        OutlinedTextField(
+                            value = option,
+                            onValueChange = { viewModel.updateOptionText(index, it) },
+                            placeholder = { Text("Solución #${index + 1}") },
+                            modifier = Modifier.weight(1f),
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = TranslucentCardBg,
+                                unfocusedContainerColor = TranslucentCardBg,
+                                focusedTextColor = TextPrimary,
+                                unfocusedTextColor = TextPrimary
+                            )
+                        )
+                        IconButton(onClick = { viewModel.removeOption(index) }) {
+                            Icon(imageVector = Icons.Default.Close, contentDescription = "Remove", tint = IncorrectRed)
+                        }
+                    }
+                }
+                TextButton(onClick = { viewModel.addOption() }) {
+                    Text("+ Añadir Solución", color = NeonCyan, fontWeight = FontWeight.Bold)
+                }
+
+            } else {
+                Text(
+                    text = "Question / Scenario Text",
+                    color = TextSecondary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                OutlinedTextField(
+                    value = state.questionText,
+                    onValueChange = { viewModel.updateQuestionText(it) },
+                    placeholder = { Text("e.g. Which of the following is correct?") },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = TranslucentCardBg,
+                        unfocusedContainerColor = TranslucentCardBg,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    )
+                )
+
+                // List options editor
+                Text(
+                    text = "Options (Check bubble to mark correct)",
+                    color = TextSecondary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                state.options.forEachIndexed { index, option ->
+                    val isCorrect = state.correctIndices.contains(index)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // Checkbox indicator
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(if (isCorrect) CorrectGreen else Color.Transparent)
+                                .border(1.5.dp, if (isCorrect) CorrectGreen else TranslucentCardBorder, CircleShape)
+                                .clickable { viewModel.toggleCorrectIndex(index) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isCorrect) {
+                                Icon(imageVector = Icons.Default.Check, contentDescription = null, tint = Color.Black, modifier = Modifier.size(14.dp))
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = option,
+                            onValueChange = { viewModel.updateOptionText(index, it) },
+                            placeholder = { Text("Option text #${index + 1}") },
+                            modifier = Modifier.weight(1f),
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = TranslucentCardBg,
+                                unfocusedContainerColor = TranslucentCardBg,
+                                focusedTextColor = TextPrimary,
+                                unfocusedTextColor = TextPrimary
+                            )
+                        )
+
+                        IconButton(onClick = { viewModel.removeOption(index) }) {
+                            Icon(imageVector = Icons.Default.Close, contentDescription = "Remove", tint = IncorrectRed)
+                        }
+                    }
+                }
+
+                TextButton(onClick = { viewModel.addOption() }) {
+                    Text("+ Add Option", color = NeonCyan, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            // Category (optional)
+            Text(
+                text = "Category (optional)",
+                color = TextSecondary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold
+            )
+            OutlinedTextField(
+                value = state.category,
+                onValueChange = { viewModel.updateCategory(it) },
+                placeholder = { Text("e.g. Science, Mathematics (leave empty for Unassigned)") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = TranslucentCardBg,
+                    unfocusedContainerColor = TranslucentCardBg,
+                    focusedTextColor = TextPrimary,
+                    unfocusedTextColor = TextPrimary
+                )
+            )
+
+            // Select from existing categories
+            if (state.existingCategories.isNotEmpty()) {
+                Text(
+                    text = "Select from existing categories:",
+                    color = TextSecondary,
+                    fontSize = 12.sp
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    state.existingCategories.forEach { category ->
+                        val isSelected = state.category.trim().equals(category.trim(), ignoreCase = true)
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (isSelected) NeonCyan.copy(alpha = 0.2f) else TranslucentCardBg)
+                                .border(1.dp, if (isSelected) NeonCyan else TranslucentCardBorder, RoundedCornerShape(8.dp))
+                                .clickable { viewModel.updateCategory(category) }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = category,
+                                color = if (isSelected) TextPrimary else TextSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Time limit per card (optional)
+            Text(
+                text = "Time Limit per Card (seconds, optional)",
+                color = TextSecondary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold
+            )
+            OutlinedTextField(
+                value = state.timerSecondsText,
+                onValueChange = { viewModel.updateTimerSecondsText(it) },
+                placeholder = { Text("e.g. 45 (leave empty for default)") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = TranslucentCardBg,
+                    unfocusedContainerColor = TranslucentCardBg,
+                    focusedTextColor = TextPrimary,
+                    unfocusedTextColor = TextPrimary
+                )
+            )
+
+            // Solution explanation input
+            Text(
+                text = "Solution Explanation",
+                color = TextSecondary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold
+            )
+            OutlinedTextField(
+                value = state.explanationText,
+                onValueChange = { viewModel.updateExplanationText(it) },
+                placeholder = { Text("Explain why the answer is correct...") },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 3,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = TranslucentCardBg,
+                    unfocusedContainerColor = TranslucentCardBg,
+                    focusedTextColor = TextPrimary,
+                    unfocusedTextColor = TextPrimary
+                )
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            NeonButton(
+                text = "Save Case",
+                onClick = { viewModel.saveCase() },
+                modifier = Modifier.fillMaxWidth(),
+                borderColorStart = NeonCyan,
+                borderColorEnd = NeonMagenta
+            )
+        }
+    }
+}
+
+data class CategorySelectItem(val name: String, val isChecked: Boolean)
+
+@Composable
+fun SessionConfigScreen(
+    viewModel: StudyViewModel,
+    onBackClick: () -> Unit,
+    onStartMatchClick: (SessionConfig) -> Unit
+) {
+    val sessionState by viewModel.state.collectAsState()
+    
+    var isRandom by remember { mutableStateOf(true) }
+    var timerType by remember { mutableStateOf(TimerType.NONE) }
+    var sessionMinutes by remember { mutableStateOf(5) }
+    var cardSeconds by remember { mutableStateOf(30) }
+    var useCardCustomTimers by remember { mutableStateOf(true) }
+    var revealAnswersImmediately by remember { mutableStateOf(true) }
+
+    // Categories filter & search & expand states
+    var categoriesList by remember(sessionState.allCategories) {
+        mutableStateOf(sessionState.allCategories.map { CategorySelectItem(it, isChecked = true) })
+    }
+    var isListExpanded by remember { mutableStateOf(true) }
+    var searchText by remember { mutableStateOf("") }
+
+    var allowedTypes by remember {
+        mutableStateOf(setOf(GameCaseType.MULTIPLE_CHOICE, GameCaseType.FILL_IN_THE_BLANK, GameCaseType.SELF_EVALUATED))
+    }
+
+    val maxCards = remember(categoriesList, allowedTypes, sessionState.allCasesInDb) {
+        val selectedCategories = categoriesList.filter { it.isChecked }.map { it.name }.toSet()
+        sessionState.allCasesInDb.count { case ->
+            case.category in selectedCategories && when (case) {
+                is MultipleChoiceCase -> allowedTypes.contains(GameCaseType.MULTIPLE_CHOICE)
+                is ImageChoiceCase -> allowedTypes.contains(GameCaseType.MULTIPLE_CHOICE)
+                is FillInTheBlankCase -> allowedTypes.contains(GameCaseType.FILL_IN_THE_BLANK)
+                is SelfEvaluatedCase -> allowedTypes.contains(GameCaseType.SELF_EVALUATED)
+                else -> false
+            }
+        }
+    }
+
+    var cardCount by remember { mutableStateOf(10) }
+
+    LaunchedEffect(maxCards) {
+        if (maxCards > 0) {
+            cardCount = maxCards
+        } else {
+            cardCount = 0
+        }
+    }
+
+    fun moveCategoryUp(index: Int) {
+        if (index > 0) {
+            val newList = categoriesList.toMutableList()
+            val temp = newList[index]
+            newList[index] = newList[index - 1]
+            newList[index - 1] = temp
+            categoriesList = newList
+        }
+    }
+
+    fun moveCategoryDown(index: Int) {
+        if (index < categoriesList.size - 1) {
+            val newList = categoriesList.toMutableList()
+            val temp = newList[index]
+            newList[index] = newList[index + 1]
+            newList[index + 1] = temp
+            categoriesList = newList
+        }
+    }
+
+
+
+    val anyChecked = categoriesList.any { it.isChecked }
+    val anyTypeChecked = allowedTypes.isNotEmpty()
+    val isLaunchEnabled = anyChecked && anyTypeChecked && maxCards > 0
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBackClick) {
+                Icon(imageVector = Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Session Setup",
+                style = AppTypography.titleLarge.copy(fontSize = 22.sp),
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    // Number of cards pickers
+                    Column {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Number of Cards",
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp
+                            )
+                            Text(
+                                text = "Range: 2 to $maxCards",
+                                color = TextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            // Decrement
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = 0.05f))
+                                    .border(1.dp, TranslucentCardBorder, RoundedCornerShape(12.dp))
+                                    .clickable(enabled = cardCount > 2) {
+                                        if (cardCount > 2) cardCount--
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("-", color = if (cardCount > 2) TextPrimary else TextSecondary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            }
+
+                            // Manual Text Field Input
+                            OutlinedTextField(
+                                value = cardCount.toString(),
+                                onValueChange = { input ->
+                                    val clean = input.filter { it.isDigit() }
+                                    if (clean.isNotEmpty()) {
+                                        val parsed = clean.toIntOrNull() ?: 2
+                                        cardCount = parsed.coerceIn(2, maxCards.coerceAtLeast(2))
+                                    } else {
+                                        cardCount = 2
+                                    }
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(56.dp),
+                                textStyle = LocalTextStyle.current.copy(
+                                    color = NeonCyan,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp,
+                                    textAlign = TextAlign.Center
+                                ),
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = NeonCyan,
+                                    unfocusedBorderColor = TranslucentCardBorder,
+                                    focusedContainerColor = Color.Transparent,
+                                    unfocusedContainerColor = Color.Transparent
+                                )
+                            )
+
+                            // Increment
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = 0.05f))
+                                    .border(1.dp, TranslucentCardBorder, RoundedCornerShape(12.dp))
+                                    .clickable(enabled = cardCount < maxCards) {
+                                        if (cardCount < maxCards) cardCount++
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("+", color = if (cardCount < maxCards) TextPrimary else TextSecondary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            }
+
+                            // Reset to total button
+                            Box(
+                                modifier = Modifier
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(NeonCyan.copy(alpha = 0.1f))
+                                    .border(1.dp, NeonCyan.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+                                    .clickable { cardCount = maxCards.coerceAtLeast(2) }
+                                    .padding(horizontal = 16.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "Reset",
+                                    color = NeonCyan,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp
+                                )
+                            }
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(TranslucentCardBorder)
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "Shuffle Cards",
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp
+                            )
+                            Text(
+                                text = "Randomize card appearance order",
+                                color = TextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Switch(
+                            checked = isRandom,
+                            onCheckedChange = { isRandom = it },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = NeonCyan,
+                                checkedTrackColor = NeonCyan.copy(alpha = 0.5f),
+                                uncheckedThumbColor = TextSecondary,
+                                uncheckedTrackColor = TranslucentCardBg
+                            )
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(TranslucentCardBorder)
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Reveal Answers Immediately",
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp
+                            )
+                            Text(
+                                text = "Show correct status and explanation right after submitting",
+                                color = TextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Switch(
+                            checked = revealAnswersImmediately,
+                            onCheckedChange = { revealAnswersImmediately = it },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = NeonCyan,
+                                checkedTrackColor = NeonCyan.copy(alpha = 0.5f),
+                                uncheckedThumbColor = TextSecondary,
+                                uncheckedTrackColor = TranslucentCardBg
+                            )
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(TranslucentCardBorder)
+                    )
+
+                    // Categories selection & sorting section
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        // Section Header with Expand/Collapse Toggle
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { isListExpanded = !isListExpanded }
+                                .padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "Category Filter",
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                val selectedCount = categoriesList.count { it.isChecked }
+                                Text(
+                                    text = "($selectedCount selected)",
+                                    color = NeonCyan,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            Icon(
+                                imageVector = if (isListExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                contentDescription = if (isListExpanded) "Collapse" else "Expand",
+                                tint = TextSecondary
+                            )
+                        }
+
+                        // Informative Instructions Text
+                        Text(
+                            text = "Check categories to include them in the match. Reorder them using the arrows to define the question sequence. If Shuffle is off, cards are presented in this custom category order; if Shuffle is on, chosen cards are sorted according to this sequence.",
+                            color = TextSecondary,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp
+                        )
+
+                        if (isListExpanded) {
+                            // Search bar
+                            OutlinedTextField(
+                                value = searchText,
+                                onValueChange = { searchText = it },
+                                placeholder = { Text("Search categories...") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                trailingIcon = {
+                                    if (searchText.isNotEmpty()) {
+                                        IconButton(onClick = { searchText = "" }) {
+                                            Icon(imageVector = Icons.Default.Close, contentDescription = "Clear search", tint = TextSecondary)
+                                        }
+                                    }
+                                },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = NeonCyan,
+                                    unfocusedBorderColor = TranslucentCardBorder,
+                                    focusedContainerColor = Color.Transparent,
+                                    unfocusedContainerColor = Color.Transparent
+                                )
+                            )
+
+                            // Select All / Deselect All Row
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                TextButton(
+                                    onClick = {
+                                        categoriesList = categoriesList.map { it.copy(isChecked = true) }
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Select All", color = NeonCyan, fontWeight = FontWeight.Bold)
+                                }
+                                TextButton(
+                                    onClick = {
+                                        categoriesList = categoriesList.map { it.copy(isChecked = false) }
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Deselect All", color = NeonCyan, fontWeight = FontWeight.Bold)
+                                }
+                            }
+
+                            // Dynamic list filtered by search query
+                            val filteredList = categoriesList.filter { it.name.contains(searchText, ignoreCase = true) }
+
+                            if (filteredList.isEmpty()) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "No categories found matching \"$searchText\"",
+                                        color = TextSecondary,
+                                        fontSize = 13.sp
+                                    )
+                                    TextButton(
+                                        onClick = { searchText = "" }
+                                    ) {
+                                        Text("Reset Search", color = NeonCyan, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            } else {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    filteredList.forEach { item ->
+                                        val mainIndex = categoriesList.indexOfFirst { it.name == item.name }
+                                        if (mainIndex != -1) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(Color.White.copy(alpha = 0.02f))
+                                                    .border(1.dp, TranslucentCardBorder, RoundedCornerShape(12.dp))
+                                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Checkbox(
+                                                        checked = item.isChecked,
+                                                        onCheckedChange = { checked ->
+                                                            val newList = categoriesList.toMutableList()
+                                                            newList[mainIndex] = item.copy(isChecked = checked)
+                                                            categoriesList = newList
+                                                        },
+                                                        colors = CheckboxDefaults.colors(
+                                                            checkedColor = NeonCyan,
+                                                            uncheckedColor = TextSecondary
+                                                        )
+                                                    )
+                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    val matchingCountForCategory = remember(allowedTypes, sessionState.allCasesInDb) {
+                                                        sessionState.allCasesInDb.count { case ->
+                                                            case.category == item.name && when (case) {
+                                                                is MultipleChoiceCase -> allowedTypes.contains(GameCaseType.MULTIPLE_CHOICE)
+                                                                is ImageChoiceCase -> allowedTypes.contains(GameCaseType.MULTIPLE_CHOICE)
+                                                                is FillInTheBlankCase -> allowedTypes.contains(GameCaseType.FILL_IN_THE_BLANK)
+                                                                is SelfEvaluatedCase -> allowedTypes.contains(GameCaseType.SELF_EVALUATED)
+                                                                else -> false
+                                                            }
+                                                        }
+                                                    }
+                                                    Column {
+                                                        Text(
+                                                            text = item.name,
+                                                            color = TextPrimary,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            fontSize = 14.sp
+                                                        )
+                                                        Text(
+                                                            text = "$matchingCountForCategory cards",
+                                                            color = TextSecondary,
+                                                            fontSize = 11.sp
+                                                        )
+                                                    }
+                                                }
+
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    IconButton(
+                                                        onClick = { moveCategoryUp(mainIndex) },
+                                                        enabled = mainIndex > 0,
+                                                        modifier = Modifier.size(32.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.KeyboardArrowUp,
+                                                            contentDescription = "Move Up",
+                                                            tint = if (mainIndex > 0) NeonCyan else TextSecondary
+                                                        )
+                                                    }
+
+                                                    IconButton(
+                                                        onClick = { moveCategoryDown(mainIndex) },
+                                                        enabled = mainIndex < categoriesList.size - 1,
+                                                        modifier = Modifier.size(32.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Default.KeyboardArrowDown,
+                                                            contentDescription = "Move Down",
+                                                            tint = if (mainIndex < categoriesList.size - 1) NeonCyan else TextSecondary
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Error indicator if none checked
+                        if (!anyChecked) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(IncorrectRedBg)
+                                    .border(1.dp, IncorrectRed, RoundedCornerShape(8.dp))
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(imageVector = Icons.Default.Close, contentDescription = "Error", tint = IncorrectRed, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Select at least one category to start the game",
+                                    color = IncorrectRed,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Text(
+                        text = "Timer Configuration",
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        TimerType.values().forEach { type ->
+                            val isSelected = timerType == type
+                            val label = when (type) {
+                                TimerType.NONE -> "No Timer"
+                                TimerType.SESSION -> "Session"
+                                TimerType.PER_CARD -> "Per Card"
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (isSelected) NeonCyan.copy(alpha = 0.2f) else TranslucentCardBg)
+                                    .border(1.5.dp, if (isSelected) NeonCyan else TranslucentCardBorder, RoundedCornerShape(12.dp))
+                                    .clickable { timerType = type }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (isSelected) TextPrimary else TextSecondary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                    }
+
+                    when (timerType) {
+                        TimerType.NONE -> {
+                            Text(
+                                text = "Study at your own pace without any time limits.",
+                                color = TextSecondary,
+                                fontSize = 13.sp
+                            )
+                        }
+                        TimerType.SESSION -> {
+                            Column {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Session Time Limit",
+                                        color = TextPrimary,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "$sessionMinutes min",
+                                        color = NeonCyan,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Slider(
+                                    value = sessionMinutes.toFloat(),
+                                    onValueChange = { sessionMinutes = it.roundToInt() },
+                                    valueRange = 1f..15f,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = NeonCyan,
+                                        activeTrackColor = NeonCyan,
+                                        inactiveTrackColor = TranslucentCardBorder
+                                    )
+                                )
+                            }
+                        }
+                        TimerType.PER_CARD -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Column {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Default Time per Card",
+                                            color = TextPrimary,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = "$cardSeconds sec",
+                                            color = NeonCyan,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Slider(
+                                        value = cardSeconds.toFloat(),
+                                        onValueChange = { cardSeconds = it.roundToInt() },
+                                        valueRange = 10f..120f,
+                                        colors = SliderDefaults.colors(
+                                            thumbColor = NeonCyan,
+                                            activeTrackColor = NeonCyan,
+                                            inactiveTrackColor = TranslucentCardBorder
+                                        )
+                                    )
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Use custom card timers",
+                                            color = TextPrimary,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = "Apply specific duration set when the card was created",
+                                            color = TextSecondary,
+                                            fontSize = 11.sp
+                                        )
+                                    }
+                                    Switch(
+                                        checked = useCardCustomTimers,
+                                        onCheckedChange = { useCardCustomTimers = it },
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = NeonCyan,
+                                            checkedTrackColor = NeonCyan.copy(alpha = 0.5f),
+                                            uncheckedThumbColor = TextSecondary,
+                                            uncheckedTrackColor = TranslucentCardBg
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Text(
+                        text = "Tipos de Pregunta",
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
+                    )
+
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        val types = listOf(
+                            GameCaseType.MULTIPLE_CHOICE to "Opción Múltiple / Imagen",
+                            GameCaseType.FILL_IN_THE_BLANK to "Completar Espacios",
+                            GameCaseType.SELF_EVALUATED to "Autoevaluación (Revisión Manual)"
+                        )
+                        types.forEach { (type, label) ->
+                            val isChecked = allowedTypes.contains(type)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        allowedTypes = if (isChecked) {
+                                            allowedTypes - type
+                                        } else {
+                                            allowedTypes + type
+                                        }
+                                    }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = isChecked,
+                                    onCheckedChange = {
+                                        allowedTypes = if (isChecked) {
+                                            allowedTypes - type
+                                        } else {
+                                            allowedTypes + type
+                                        }
+                                    },
+                                    colors = CheckboxDefaults.colors(
+                                        checkedColor = NeonCyan,
+                                        uncheckedColor = TextSecondary,
+                                        checkmarkColor = DarkBgStart
+                                    )
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(text = label, color = TextPrimary, fontSize = 14.sp)
+                            }
+                        }
+                    }
+
+                    if (allowedTypes.isEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(IncorrectRedBg)
+                                .border(1.dp, IncorrectRed, RoundedCornerShape(8.dp))
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(imageVector = Icons.Default.Close, contentDescription = "Error", tint = IncorrectRed, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Selecciona al menos un tipo de pregunta para iniciar",
+                                color = IncorrectRed,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    if (maxCards == 0 && anyChecked && anyTypeChecked) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(IncorrectRedBg)
+                                .border(1.dp, IncorrectRed, RoundedCornerShape(8.dp))
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(imageVector = Icons.Default.Close, contentDescription = "Error", tint = IncorrectRed, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "No hay cartas disponibles con los filtros actuales en esta categoría.",
+                                color = IncorrectRed,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            NeonButton(
+                text = "Launch Round \u2192",
+                onClick = {
+                    val config = SessionConfig(
+                        cardCount = cardCount,
+                        isRandom = isRandom,
+                        timerType = timerType,
+                        sessionTimerSeconds = sessionMinutes * 60,
+                        defaultPerCardSeconds = cardSeconds,
+                        useCardCustomTimers = useCardCustomTimers,
+                        revealAnswersImmediately = revealAnswersImmediately,
+                        selectedCategories = categoriesList.filter { it.isChecked }.map { it.name },
+                        allowedTypes = allowedTypes
+                    )
+                    onStartMatchClick(config)
+                },
+                enabled = isLaunchEnabled,
+                modifier = Modifier.fillMaxWidth(),
+                borderColorStart = NeonCyan,
+                borderColorEnd = NeonMagenta
+            )
+        }
+    }
+}
+
+// FlowRow implementation for multiplatform wrapping layout
+@Composable
+fun FlowRow(
+    modifier: Modifier = Modifier,
+    mainAxisSpacing: Dp = 0.dp,
+    crossAxisSpacing: Dp = 0.dp,
+    content: @Composable () -> Unit
+) {
+    androidx.compose.ui.layout.Layout(
+        content = content,
+        modifier = modifier
+    ) { measurables, constraints ->
+        val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+        val layoutWidth = constraints.maxWidth
+
+        val lines = mutableListOf<List<androidx.compose.ui.layout.Placeable>>()
+        var currentLine = mutableListOf<androidx.compose.ui.layout.Placeable>()
+        var currentLineWidth = 0
+        var currentLineHeight = 0
+        var totalHeight = 0
+
+        val mainSpacingPx = mainAxisSpacing.roundToPx()
+        val crossSpacingPx = crossAxisSpacing.roundToPx()
+
+        placeables.forEach { placeable ->
+            val spacing = if (currentLine.isEmpty()) 0 else mainSpacingPx
+            if (currentLineWidth + spacing + placeable.width <= layoutWidth) {
+                currentLine.add(placeable)
+                currentLineWidth += spacing + placeable.width
+                currentLineHeight = maxOf(currentLineHeight, placeable.height)
+            } else {
+                lines.add(currentLine)
+                totalHeight += currentLineHeight + crossSpacingPx
+                currentLine = mutableListOf(placeable)
+                currentLineWidth = placeable.width
+                currentLineHeight = placeable.height
+            }
+        }
+        if (currentLine.isNotEmpty()) {
+            lines.add(currentLine)
+            totalHeight += currentLineHeight
+        }
+
+        layout(layoutWidth, totalHeight) {
+            var y = 0
+            lines.forEach { line ->
+                var x = 0
+                var maxH = 0
+                line.forEach { placeable ->
+                    placeable.place(x, y)
+                    x += placeable.width + mainSpacingPx
+                    maxH = maxOf(maxH, placeable.height)
+                }
+                y += maxH + crossSpacingPx
+            }
+        }
+    }
+}
+
+@Composable
+fun GetReadyDeckScreen(
+    viewModel: GetReadyDeckViewModel,
+    onBackClick: () -> Unit
+) {
+    val state by viewModel.state.collectAsState()
+    val scrollState = rememberScrollState()
+    var expandedCaseIds by remember { mutableStateOf(emptySet<String>()) }
+
+    LaunchedEffect(Unit) {
+        viewModel.loadCases()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp)
+    ) {
+        // Header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBackClick) {
+                Icon(imageVector = Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "GetReadyDeck Library",
+                style = AppTypography.titleLarge.copy(fontSize = 22.sp),
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            if (state.isLoading) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), color = NeonCyan, strokeWidth = 2.dp)
+            } else {
+                IconButton(onClick = { viewModel.loadCases() }) {
+                    Icon(imageVector = Icons.Default.Refresh, contentDescription = "Refresh", tint = TextSecondary)
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        if (!state.isLoading) {
+            // Category Filter list (horizontal chips)
+            Text(
+                text = "Filter by Category",
+                color = TextSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // "All" Chip
+                val isAllSelected = state.selectedCategory == null
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isAllSelected) NeonCyan.copy(alpha = 0.2f) else TranslucentCardBg)
+                        .border(1.dp, if (isAllSelected) NeonCyan else TranslucentCardBorder, RoundedCornerShape(12.dp))
+                        .clickable { viewModel.selectCategory(null) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = "All",
+                        color = if (isAllSelected) TextPrimary else TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                // Unique Categories list
+                val allCats = listOf("Unassigned") + state.categories.filter { it != "Unassigned" }
+                allCats.forEach { category ->
+                    val isSelected = state.selectedCategory == category
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isSelected) NeonCyan.copy(alpha = 0.2f) else TranslucentCardBg)
+                            .border(1.dp, if (isSelected) NeonCyan else TranslucentCardBorder, RoundedCornerShape(12.dp))
+                            .clickable { viewModel.selectCategory(category) }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = category,
+                            color = if (isSelected) TextPrimary else TextSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Grouping Switch
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Group by Categories",
+                    color = TextPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Switch(
+                    checked = state.groupByCategories,
+                    onCheckedChange = { viewModel.toggleGroupByCategories(it) },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = NeonCyan,
+                        checkedTrackColor = NeonCyan.copy(alpha = 0.5f),
+                        uncheckedThumbColor = TextSecondary,
+                        uncheckedTrackColor = TranslucentCardBg
+                    )
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Questions list
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(scrollState),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (state.filteredCases.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxSize().padding(32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "No questions found in this category.",
+                            color = TextSecondary,
+                            fontSize = 14.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                } else if (state.groupByCategories) {
+                    val grouped = state.filteredCases.groupBy { it.category }
+                    grouped.forEach { (category, casesInCategory) ->
+                        Text(
+                            text = category,
+                            color = NeonMagenta,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Black,
+                            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
+                        )
+                        casesInCategory.forEach { case ->
+                            val isExpanded = expandedCaseIds.contains(case.id)
+                            GetReadyDeckCaseItem(
+                                case = case,
+                                isExpanded = isExpanded,
+                                onToggleExpand = {
+                                    expandedCaseIds = if (isExpanded) {
+                                        expandedCaseIds - case.id
+                                    } else {
+                                        expandedCaseIds + case.id
+                                    }
+                                }
+                            )
+                        }
+                    }
+                } else {
+                    state.filteredCases.forEach { case ->
+                        val isExpanded = expandedCaseIds.contains(case.id)
+                        GetReadyDeckCaseItem(
+                            case = case,
+                            isExpanded = isExpanded,
+                            onToggleExpand = {
+                                expandedCaseIds = if (isExpanded) {
+                                    expandedCaseIds - case.id
+                                } else {
+                                    expandedCaseIds + case.id
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        } else {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = NeonCyan)
+            }
+        }
+    }
+}
+
+@Composable
+fun GetReadyDeckCaseItem(
+    case: Case,
+    isExpanded: Boolean,
+    onToggleExpand: () -> Unit
+) {
+    GlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggleExpand)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Type Badge
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(NeonCyan.copy(alpha = 0.15f))
+                            .border(1.dp, NeonCyan, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = when (case.type) {
+                                "multiple_choice" -> "Choice"
+                                "image_choice" -> "Image"
+                                "fill_in_the_blank" -> "Fill Blank"
+                                "self_evaluated" -> "Autoevaluación"
+                                else -> "Unknown"
+                            },
+                            color = NeonCyan,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    // Category Badge
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(NeonMagenta.copy(alpha = 0.15f))
+                            .border(1.dp, NeonMagenta, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = case.category,
+                            color = NeonMagenta,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                Icon(
+                    imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    contentDescription = if (isExpanded) "Collapse" else "Expand",
+                    tint = TextSecondary
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = when (case) {
+                    is MultipleChoiceCase -> case.question
+                    is ImageChoiceCase -> case.question
+                    is FillInTheBlankCase -> case.textWithBlanks
+                    is SelfEvaluatedCase -> case.question
+                    else -> "Unsupported type"
+                },
+                color = TextPrimary,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 15.sp
+            )
+
+            if (isExpanded) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(TranslucentCardBorder))
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Options list
+                when (case) {
+                    is MultipleChoiceCase -> {
+                        Text(text = "Options:", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        case.options.forEachIndexed { index, option ->
+                            val isCorrect = case.correctIndices.contains(index)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = if (isCorrect) Icons.Default.Check else Icons.Default.Close,
+                                    contentDescription = null,
+                                    tint = if (isCorrect) CorrectGreen else TextSecondary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = option,
+                                    color = if (isCorrect) CorrectGreen else TextPrimary,
+                                    fontSize = 13.sp
+                                )
+                            }
+                        }
+                    }
+                    is ImageChoiceCase -> {
+                        Text(text = "Options:", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        case.options.forEachIndexed { index, option ->
+                            val isCorrect = case.correctIndices.contains(index)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = if (isCorrect) Icons.Default.Check else Icons.Default.Close,
+                                    contentDescription = null,
+                                    tint = if (isCorrect) CorrectGreen else TextSecondary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = option.label,
+                                    color = if (isCorrect) CorrectGreen else TextPrimary,
+                                    fontSize = 13.sp
+                                )
+                            }
+                        }
+                    }
+                    is FillInTheBlankCase -> {
+                        Text(text = "Correct Blanks (in order):", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        case.correctAnswers.forEachIndexed { index, answer ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${index + 1}. ",
+                                    color = TextSecondary,
+                                    fontSize = 13.sp
+                                )
+                                Text(
+                                    text = answer,
+                                    color = CorrectGreen,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp
+                                )
+                            }
+                        }
+                    }
+                    is SelfEvaluatedCase -> {
+                        Text(text = "Respuestas sugeridas:", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        case.solutions.forEach { solution ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("•", color = NeonCyan, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 8.dp))
+                                Text(text = solution, color = TextSecondary, fontSize = 13.sp)
+                            }
+                        }
+                    }
+                    is UnknownCase -> {
+                        Text(
+                            text = "Unknown case type options cannot be previewed.",
+                            color = TextSecondary,
+                            fontSize = 13.sp
+                        )
+                    }
+                    is PlaceholderCase -> {
+                        Text(
+                            text = "Placeholder case",
+                            color = TextSecondary,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(TranslucentCardBorder))
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Explanation
+                Text(text = "Explanation:", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = case.explanation,
+                    color = TextPrimary,
+                    fontSize = 13.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ManualReviewScreen(
+    viewModel: StudyViewModel,
+    onBackToMenu: () -> Unit
+) {
+    val state by viewModel.state.collectAsState()
+    val selfCases = remember(state.cases) { state.cases.filter { it is SelfEvaluatedCase } }
+    
+    if (selfCases.isEmpty()) {
+        LaunchedEffect(Unit) {
+            viewModel.finishManualReview()
+        }
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = NeonCyan)
+        }
+        return
+    }
+
+    val currentIndex = state.manualReviewIndex.coerceIn(0, selfCases.size - 1)
+    val currentCase = selfCases[currentIndex] as SelfEvaluatedCase
+    val expectedCount = currentCase.expectedAnswersCount
+    val userAnswers = state.userSelections[currentCase.id] ?: emptyList()
+    val selections = userAnswers.take(expectedCount) + List((expectedCount - userAnswers.size).coerceAtLeast(0)) { "" }
+    val reviews = state.selfEvaluationReviews[currentCase.id] ?: List(expectedCount) { null }
+
+    var showConfirmDialog by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp)
+    ) {
+        // Header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            IconButton(onClick = onBackToMenu) {
+                Icon(imageVector = Icons.Default.Close, contentDescription = "Exit", tint = TextSecondary)
+            }
+            Text(
+                text = "Revisión Manual",
+                style = AppTypography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = TextPrimary
+            )
+            Text(
+                text = "${currentIndex + 1} de ${selfCases.size}",
+                color = NeonCyan,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Progress indicator
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(Color.White.copy(alpha = 0.05f))
+        ) {
+            val progress = (currentIndex + 1).toFloat() / selfCases.size
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(progress)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(NeonCyan, NeonMagenta)
+                        )
+                    )
+            )
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        // Card Container
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Text(
+                        text = currentCase.question,
+                        style = AppTypography.titleLarge.copy(fontSize = 18.sp),
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary
+                    )
+
+                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(TranslucentCardBorder))
+
+                    Text(
+                        text = "Califica cada una de tus respuestas comparándolas con las respuestas correctas:",
+                        color = TextSecondary,
+                        fontSize = 12.sp
+                    )
+
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        for (i in 0 until expectedCount) {
+                            val answerText = selections[i]
+                            val isChecked = if (i < reviews.size) reviews[i] else null
+
+                            val rowBg = when (isChecked) {
+                                true -> CorrectGreen.copy(alpha = 0.1f)
+                                false -> NeonMagenta.copy(alpha = 0.1f)
+                                null -> Color.White.copy(alpha = 0.02f)
+                            }
+                            
+                            val rowBorder = when (isChecked) {
+                                true -> CorrectGreen.copy(alpha = 0.3f)
+                                false -> NeonMagenta.copy(alpha = 0.3f)
+                                null -> TranslucentCardBorder
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(rowBg)
+                                    .border(1.dp, rowBorder, RoundedCornerShape(10.dp))
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Tu Respuesta ${i + 1}",
+                                        color = TextSecondary,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = if (answerText.isBlank()) "(Vacío)" else answerText,
+                                        color = TextPrimary,
+                                        fontSize = 14.sp
+                                    )
+                                }
+
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (isChecked == true) CorrectGreen else Color.White.copy(alpha = 0.05f))
+                                            .clickable {
+                                                viewModel.toggleSelfEvaluatedGrading(currentCase.id, i, true, expectedCount)
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    ) {
+                                        Text("Correcta", color = if (isChecked == true) DarkBgStart else TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (isChecked == false) NeonMagenta else Color.White.copy(alpha = 0.05f))
+                                            .clickable {
+                                                viewModel.toggleSelfEvaluatedGrading(currentCase.id, i, false, expectedCount)
+                                            }
+                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    ) {
+                                        Text("Incorrecta", color = if (isChecked == false) TextPrimary else TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Respuestas Correctas Sugeridas:",
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        currentCase.solutions.forEach { solution ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("•", color = NeonCyan, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 8.dp))
+                                Text(text = solution, color = TextSecondary, fontSize = 13.sp)
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(TranslucentCardBorder))
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text(
+                        text = "Explicación Completa:",
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                    Text(
+                        text = currentCase.explanation,
+                        color = TextSecondary,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Navigation Footer
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (currentIndex > 0) Color.White.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.02f))
+                    .border(1.dp, if (currentIndex > 0) TranslucentCardBorder else TranslucentCardBorder.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+                    .clickable(enabled = currentIndex > 0) {
+                        viewModel.prevManualReview()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Anterior",
+                    color = if (currentIndex > 0) TextPrimary else TextSecondary.copy(alpha = 0.5f),
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            val isLast = currentIndex == selfCases.size - 1
+            val buttonText = if (isLast) "Finalizar Revisión" else "Siguiente"
+
+            val isCurrentGradingComplete = reviews.size >= expectedCount && reviews.take(expectedCount).all { it != null }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        if (isCurrentGradingComplete) {
+                            Brush.horizontalGradient(colors = listOf(NeonCyan, NeonMagenta))
+                        } else {
+                            Brush.horizontalGradient(colors = listOf(Color.White.copy(alpha = 0.05f), Color.White.copy(alpha = 0.05f)))
+                        }
+                    )
+                    .border(
+                        1.dp,
+                        if (isCurrentGradingComplete) Color.Transparent else TranslucentCardBorder.copy(alpha = 0.3f),
+                        RoundedCornerShape(12.dp)
+                    )
+                    .clickable(enabled = isCurrentGradingComplete) {
+                        if (isLast) {
+                            showConfirmDialog = true
+                        } else {
+                            viewModel.nextManualReview()
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = buttonText,
+                    color = if (isCurrentGradingComplete) DarkBgStart else TextSecondary.copy(alpha = 0.5f),
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+
+    if (showConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showConfirmDialog = false },
+            title = {
+                Text(
+                    text = "Terminar revisión",
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "¿Estás seguro de que deseas terminar la revisión? No podrás cambiar las calificaciones de tus respuestas.",
+                    color = TextSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showConfirmDialog = false
+                        viewModel.finishManualReview()
+                    }
+                ) {
+                    Text("Confirmar", color = NeonCyan, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmDialog = false }) {
+                    Text("Cancelar", color = TextSecondary)
+                }
+            },
+            containerColor = DarkBgStart.copy(alpha = 0.95f),
+            titleContentColor = TextPrimary,
+            textContentColor = TextSecondary,
+            modifier = Modifier.border(1.dp, NeonMagenta.copy(alpha = 0.5f), RoundedCornerShape(28.dp))
+        )
+    }
+}
