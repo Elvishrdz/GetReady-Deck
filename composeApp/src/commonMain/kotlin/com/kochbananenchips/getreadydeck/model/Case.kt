@@ -21,6 +21,7 @@ object CaseSerializer : JsonContentPolymorphicSerializer<Case>(Case::class) {
             "fill_in_the_blank" -> FillInTheBlankCase.serializer()
             "placeholder" -> PlaceholderCase.serializer()
             "self_evaluated" -> SelfEvaluatedCase.serializer()
+            "voice" -> VoiceCase.serializer()
             else -> UnknownCase.serializer()
         }
     }
@@ -94,6 +95,17 @@ data class SelfEvaluatedCase(
     val solutions: List<String>,
     override val explanation: String,
     override val type: String = "self_evaluated",
+    override val timerSeconds: Int? = null,
+    override val category: String = "Unassigned"
+) : Case
+
+@Serializable
+data class VoiceCase(
+    override val id: String,
+    val question: String,
+    val solution: String,
+    override val explanation: String,
+    override val type: String = "voice",
     override val timerSeconds: Int? = null,
     override val category: String = "Unassigned"
 ) : Case

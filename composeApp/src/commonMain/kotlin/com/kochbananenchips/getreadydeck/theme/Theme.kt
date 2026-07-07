@@ -17,6 +17,7 @@ val TranslucentCardBorder = Color(0x1FFFFFFF) // 12% white
 val NeonCyan = Color(0xFF00F2FE)
 val NeonMagenta = Color(0xFFD946EF)
 val NeonBlue = Color(0xFF3B82F6)
+val NeonOrange = Color(0xFFFF9800)
 
 val CorrectGreen = Color(0xFF10B981)
 val CorrectGreenBg = Color(0x2610B981)

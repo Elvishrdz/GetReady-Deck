@@ -31,14 +31,16 @@ data class CreateCaseState(
     val category: String = "",
     val existingCategories: List<String> = emptyList(),
     val saveResult: SaveCaseResult = SaveCaseResult.Idle,
-    val expectedAnswersCount: Int = 3
+    val expectedAnswersCount: Int = 3,
+    val voiceSolution: String = ""
 )
 
 enum class CaseType {
     MULTIPLE_CHOICE,
     IMAGE_CHOICE,
     FILL_IN_THE_BLANK,
-    SELF_EVALUATED
+    SELF_EVALUATED,
+    VOICE
 }
 
 class CreateCaseViewModel(
@@ -82,6 +84,10 @@ class CreateCaseViewModel(
 
     fun updateExplanationText(text: String) {
         _state.update { it.copy(explanationText = text) }
+    }
+
+    fun updateVoiceSolution(text: String) {
+        _state.update { it.copy(voiceSolution = text) }
     }
 
     fun updateTimerSecondsText(text: String) {
@@ -297,6 +303,24 @@ class CreateCaseViewModel(
                     question = currentState.questionText,
                     expectedAnswersCount = currentState.expectedAnswersCount,
                     solutions = validSolutions,
+                    explanation = currentState.explanationText,
+                    timerSeconds = timerVal,
+                    category = finalCategory
+                )
+            }
+            CaseType.VOICE -> {
+                if (currentState.questionText.isBlank()) {
+                    _state.update { it.copy(saveResult = SaveCaseResult.Error("Question cannot be empty")) }
+                    return
+                }
+                if (currentState.voiceSolution.isBlank()) {
+                    _state.update { it.copy(saveResult = SaveCaseResult.Error("Official solution explanation cannot be empty")) }
+                    return
+                }
+                VoiceCase(
+                    id = id,
+                    question = currentState.questionText,
+                    solution = currentState.voiceSolution,
                     explanation = currentState.explanationText,
                     timerSeconds = timerVal,
                     category = finalCategory

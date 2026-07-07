@@ -1,6 +1,6 @@
 package com.kochbananenchips.getreadydeck.viewmodel
 
-import com.kochbananenchips.getreadydeck.model.Case
+import com.kochbananenchips.getreadydeck.model.*
 import com.kochbananenchips.getreadydeck.repository.CaseRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,14 +15,27 @@ data class GetReadyDeckState(
     val cases: List<Case> = emptyList(),
     val categories: List<String> = emptyList(),
     val selectedCategory: String? = null, // null means "All"
+    val selectedCaseType: GameCaseType? = null, // null means "All"
     val groupByCategories: Boolean = false,
     val isLoading: Boolean = true
 ) {
     val filteredCases: List<Case>
-        get() = if (selectedCategory == null) {
-            cases
-        } else {
-            cases.filter { it.category == selectedCategory }
+        get() {
+            var result = cases
+            selectedCategory?.let { cat ->
+                result = result.filter { it.category == cat }
+            }
+            selectedCaseType?.let { type ->
+                result = result.filter { case ->
+                    when (type) {
+                        GameCaseType.MULTIPLE_CHOICE -> case is MultipleChoiceCase || case is ImageChoiceCase
+                        GameCaseType.FILL_IN_THE_BLANK -> case is FillInTheBlankCase
+                        GameCaseType.SELF_EVALUATED -> case is SelfEvaluatedCase
+                        GameCaseType.VOICE -> case is VoiceCase
+                    }
+                }
+            }
+            return result
         }
 }
 
@@ -59,6 +72,10 @@ class GetReadyDeckViewModel(
 
     fun selectCategory(category: String?) {
         _state.update { it.copy(selectedCategory = category) }
+    }
+
+    fun selectCaseType(type: GameCaseType?) {
+        _state.update { it.copy(selectedCaseType = type) }
     }
 
     fun toggleGroupByCategories(enabled: Boolean) {

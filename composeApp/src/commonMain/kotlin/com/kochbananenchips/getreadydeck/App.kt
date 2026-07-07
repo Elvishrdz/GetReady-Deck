@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.Dp
 import com.kochbananenchips.getreadydeck.components.*
 import com.kochbananenchips.getreadydeck.model.*
 import com.kochbananenchips.getreadydeck.repository.FileCaseRepository
+import com.kochbananenchips.getreadydeck.util.PermissionHelper
+import com.kochbananenchips.getreadydeck.util.PermissionState
 import com.kochbananenchips.getreadydeck.theme.*
 import com.kochbananenchips.getreadydeck.viewmodel.*
 import kotlinx.coroutines.launch
@@ -59,7 +61,7 @@ enum class Screen {
 @Composable
 fun App(storageDir: String = ".") {
     val repository = remember { FileCaseRepository(storageDir) }
-    val studyViewModel = remember { StudyViewModel(repository) }
+    val studyViewModel = remember { StudyViewModel(repository = repository, storageDir = storageDir) }
     val createViewModel = remember { CreateCaseViewModel(repository) }
     val getReadyDeckViewModel = remember { GetReadyDeckViewModel(repository) }
 
@@ -697,8 +699,9 @@ fun CaseCardContent(
 
     val cardBorder = if (isSubmitted) {
         val isSelfEvaluated = case is SelfEvaluatedCase
-        if (isSelfEvaluated && state.config.revealAnswersImmediately && !isEvaluationConfirmed) {
-            Color(0xFFFF9800) // Neutral Orange mode for pending grading self-evaluated cards
+        val isVoice = case is VoiceCase
+        if ((isSelfEvaluated || isVoice) && state.config.revealAnswersImmediately && !isEvaluationConfirmed) {
+            Color(0xFFFF9800) // Neutral Orange mode for pending grading self-evaluated/voice cards
         } else {
             if (isCorrect == true) CorrectGreen else IncorrectRed
         }
@@ -715,10 +718,12 @@ fun CaseCardContent(
         ) {
             // Case Title
             Text(
-                text = when (case.type) {
-                    "multiple_choice" -> "Multiple Choice"
-                    "image_choice" -> "Image Option"
-                    "fill_in_the_blank" -> "Fill in the Blank"
+                text = when (case) {
+                    is MultipleChoiceCase -> "Multiple Choice"
+                    is ImageChoiceCase -> "Image Option"
+                    is FillInTheBlankCase -> "Fill in the Blank"
+                    is SelfEvaluatedCase -> "Self Evaluated"
+                    is VoiceCase -> "Voice Question"
                     else -> "Unknown Case"
                 },
                 color = NeonCyan,
@@ -757,6 +762,10 @@ fun CaseCardContent(
                         val expected = case.expectedAnswersCount
                         userAnswers.size == expected && userAnswers.all { it.isNotBlank() }
                     }
+                    is VoiceCase -> {
+                        val trans = state.transcribedTexts[case.id] ?: ""
+                        trans.isNotBlank()
+                    }
                     else -> false
                 }
 
@@ -768,11 +777,12 @@ fun CaseCardContent(
                 )
             } else {
                 val isSelfEvaluated = case is SelfEvaluatedCase
+                val isVoice = case is VoiceCase
                 val isEvaluationConfirmed = state.confirmedEvaluations.contains(case.id)
 
-                if (isSelfEvaluated && !isEvaluationConfirmed) {
+                if ((isSelfEvaluated || isVoice) && !isEvaluationConfirmed) {
                     val reviews = state.selfEvaluationReviews[case.id] ?: emptyList()
-                    val expected = (case as SelfEvaluatedCase).expectedAnswersCount
+                    val expected = if (isSelfEvaluated) (case as SelfEvaluatedCase).expectedAnswersCount else 1
                     val isGradingComplete = reviews.size >= expected && reviews.take(expected).all { it != null }
 
                     NeonButton(
@@ -1266,6 +1276,368 @@ fun CaseRenderer(
                 Spacer(modifier = Modifier.height(24.dp))
             }
         }
+        is VoiceCase -> {
+            Text(
+                text = case.question,
+                style = AppTypography.titleLarge.copy(fontSize = 20.sp),
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+
+            val stateVal = viewModel.state.collectAsState().value
+            val permHelper = remember { PermissionHelper() }
+            
+            LaunchedEffect(Unit) {
+                viewModel.updateVoicePermissionState(permHelper.checkPermission())
+            }
+
+            if (stateVal.voicePermissionState != PermissionState.GRANTED) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(TranslucentCardBg)
+                        .border(1.dp, TranslucentCardBorder, RoundedCornerShape(12.dp))
+                        .padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Info,
+                        contentDescription = null,
+                        tint = NeonOrange,
+                        modifier = Modifier.size(48.dp)
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "Microphone Permission Required",
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = if (stateVal.voicePermissionState == PermissionState.DENIED_PERMANENTLY) {
+                            permHelper.instructions ?: "Access to the microphone is permanently denied. Please enable audio recording in your device settings."
+                        } else {
+                            "To practice explaining this question verbally, please authorize microphone access."
+                        },
+                        color = TextSecondary,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (stateVal.voicePermissionState == PermissionState.DENIED_PERMANENTLY) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(NeonCyan)
+                                    .clickable { permHelper.openSettings() }
+                                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                            ) {
+                                Text("Open Settings", color = DarkBgStart, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(NeonCyan)
+                                    .clickable {
+                                        permHelper.requestPermission { result ->
+                                            viewModel.updateVoicePermissionState(result)
+                                        }
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                            ) {
+                                Text("Request Permission", color = DarkBgStart, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .border(1.dp, TextSecondary, RoundedCornerShape(8.dp))
+                                .clickable { viewModel.skipVoiceCase(case.id) }
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                        ) {
+                            Text("Skip Card", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        }
+                    }
+                }
+            } else {
+                when (stateVal.voiceRecordingState) {
+                    VoiceRecordingState.IDLE -> {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "Press the microphone button and start speaking your answer.",
+                                color = TextSecondary,
+                                fontSize = 13.sp,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(24.dp))
+                            
+                            val pulseAnim = rememberInfiniteTransition()
+                            val alpha by pulseAnim.animateFloat(
+                                initialValue = 0.4f,
+                                targetValue = 0.8f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(1200, easing = LinearEasing),
+                                    repeatMode = RepeatMode.Reverse
+                                )
+                            )
+                            
+                            Box(
+                                modifier = Modifier
+                                    .size(80.dp)
+                                    .clip(CircleShape)
+                                    .background(NeonCyan.copy(alpha = alpha))
+                                    .border(2.dp, NeonCyan, CircleShape)
+                                    .clickable { viewModel.startVoiceRecording() },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PlayArrow,
+                                    contentDescription = "Start Recording",
+                                    tint = DarkBgStart,
+                                    modifier = Modifier.size(36.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text("Tap to Record", color = NeonCyan, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        }
+                    }
+                    VoiceRecordingState.RECORDING -> {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            val minutes = stateVal.voiceRecordingDuration / 60
+                            val seconds = stateVal.voiceRecordingDuration % 60
+                            val durationText = "${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}"
+                            
+                            Text(
+                                text = "Recording Answer...",
+                                color = NeonOrange,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = durationText,
+                                style = AppTypography.titleLarge.copy(fontSize = 32.sp, color = TextPrimary),
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            Row(
+                                modifier = Modifier.height(40.dp).padding(horizontal = 24.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val infiniteTransition = rememberInfiniteTransition()
+                                val barCount = 12
+                                val ampFactor = 0.15f + stateVal.voiceRecordingAmplitude * 2.0f
+                                for (i in 0 until barCount) {
+                                    val delayTime = i * 100
+                                    val heightMultiplier by infiniteTransition.animateFloat(
+                                        initialValue = 0.15f * ampFactor,
+                                        targetValue = 1.0f * ampFactor,
+                                        animationSpec = infiniteRepeatable(
+                                            animation = tween(durationMillis = 400 + (i % 3) * 150, delayMillis = delayTime, easing = LinearEasing),
+                                            repeatMode = RepeatMode.Reverse
+                                        )
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .width(4.dp)
+                                            .height((35.dp * heightMultiplier).coerceAtMost(40.dp))
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(NeonOrange)
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(24.dp))
+                            
+                            Box(
+                                modifier = Modifier
+                                    .size(80.dp)
+                                    .clip(CircleShape)
+                                    .background(NeonMagenta.copy(alpha = 0.3f))
+                                    .border(2.dp, NeonMagenta, CircleShape)
+                                    .clickable { viewModel.stopVoiceRecording() },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(NeonMagenta)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text("Tap to Stop", color = NeonMagenta, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        }
+                    }
+                    VoiceRecordingState.TRANSCRIBING -> {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            CircularProgressIndicator(color = NeonCyan)
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Text(
+                                text = "Transcribing speech to text...",
+                                color = TextSecondary,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                    VoiceRecordingState.STOPPED -> {
+                        val transcription = stateVal.transcribedTexts[case.id] ?: ""
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = "Voice Transcription (Editable):",
+                                color = NeonCyan,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            OutlinedTextField(
+                                value = transcription,
+                                onValueChange = { newValue ->
+                                    if (!isSubmitted) {
+                                        viewModel.updateTranscribedText(case.id, newValue)
+                                    }
+                                },
+                                enabled = !isSubmitted,
+                                modifier = Modifier.fillMaxWidth().height(120.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = NeonCyan,
+                                    unfocusedBorderColor = TranslucentCardBorder,
+                                    disabledBorderColor = TranslucentCardBorder.copy(alpha = 0.5f),
+                                    disabledTextColor = TextPrimary.copy(alpha = 0.8f),
+                                    focusedTextColor = TextPrimary,
+                                    unfocusedTextColor = TextPrimary
+                                )
+                            )
+
+                            if (!isSubmitted) {
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .border(1.dp, TextSecondary, RoundedCornerShape(8.dp))
+                                            .clickable { viewModel.retryVoiceRecording() }
+                                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                                    ) {
+                                        Text("Re-record", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(NeonCyan)
+                                            .clickable { viewModel.submitAnswer() }
+                                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                                    ) {
+                                        Text("Save & Proceed", color = DarkBgStart, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (isSubmitted && stateVal.config.revealAnswersImmediately) {
+                Spacer(modifier = Modifier.height(24.dp))
+                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(TranslucentCardBorder))
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Text(
+                    text = "Suggested Solution Explanation:",
+                    color = NeonCyan,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = case.solution,
+                    color = TextPrimary,
+                    fontSize = 14.sp
+                )
+                Spacer(modifier = Modifier.height(20.dp))
+                
+                val reviews = stateVal.selfEvaluationReviews[case.id] ?: emptyList()
+                val isChecked = reviews.firstOrNull()
+
+                val boxBg = when (isChecked) {
+                    true -> CorrectGreen.copy(alpha = 0.1f)
+                    false -> NeonMagenta.copy(alpha = 0.1f)
+                    null -> Color.White.copy(alpha = 0.02f)
+                }
+
+                val boxBorder = when (isChecked) {
+                    true -> CorrectGreen.copy(alpha = 0.3f)
+                    false -> NeonMagenta.copy(alpha = 0.3f)
+                    null -> TranslucentCardBorder
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(boxBg)
+                        .border(1.dp, boxBorder, RoundedCornerShape(12.dp))
+                        .padding(16.dp)
+                ) {
+                    Text(
+                        text = "Grade your verbal explanation:",
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (isChecked == true) CorrectGreen else Color.White.copy(alpha = 0.05f))
+                                .clickable { viewModel.toggleVoiceCaseGrading(case.id, true) }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("Correcta", color = if (isChecked == true) DarkBgStart else TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        }
+                        
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (isChecked == false) NeonMagenta else Color.White.copy(alpha = 0.05f))
+                                .clickable { viewModel.toggleVoiceCaseGrading(case.id, false) }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("Incorrecta", color = if (isChecked == false) TextPrimary else TextSecondary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(24.dp))
+            }
+        }
     }
 }
 
@@ -1600,6 +1972,7 @@ fun ReviewCaseItem(
                 is ImageChoiceCase -> case.question
                 is FillInTheBlankCase -> case.textWithBlanks
                 is SelfEvaluatedCase -> case.question
+                is VoiceCase -> case.question
                 else -> ""
             }
             Text(
@@ -1773,6 +2146,52 @@ fun ReviewCaseItem(
                         }
                     }
                 }
+                is VoiceCase -> {
+                    val transcription = userAnswers.firstOrNull() ?: ""
+                    val isChecked = isCorrect == true
+                    val itemColor = if (isChecked) CorrectGreen else IncorrectRed
+                    val itemBg = if (isChecked) CorrectGreenBg else IncorrectRedBg
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Tu Respuesta de Voz Transcrita:",
+                            color = TextSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(itemBg)
+                                .border(1.dp, itemColor.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                                .padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                Icon(
+                                    imageVector = if (isChecked) Icons.Default.Check else Icons.Default.Close,
+                                    contentDescription = null,
+                                    tint = itemColor,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (transcription.isBlank()) "[Sin grabación/Vacía]" else transcription,
+                                    color = TextPrimary,
+                                    fontSize = 14.sp
+                                )
+                            }
+                            Text(
+                                text = if (isChecked) "Correcta" else "Incorrecta",
+                                color = itemColor,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
                 else -> {}
             }
 
@@ -1868,6 +2287,7 @@ fun CreateCaseScreen(
                         CaseType.IMAGE_CHOICE -> "Image Option"
                         CaseType.FILL_IN_THE_BLANK -> "Fill in Blank"
                         CaseType.SELF_EVALUATED -> "Autoevaluación"
+                        CaseType.VOICE -> "Voz"
                     }
                     Box(
                         modifier = Modifier
@@ -2074,6 +2494,45 @@ fun CreateCaseScreen(
                 TextButton(onClick = { viewModel.addOption() }) {
                     Text("+ Añadir Solución", color = NeonCyan, fontWeight = FontWeight.Bold)
                 }
+
+            } else if (state.caseType == CaseType.VOICE) {
+                Text(
+                    text = "Question / Scenario (To practice speaking)",
+                    color = TextSecondary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                OutlinedTextField(
+                    value = state.questionText,
+                    onValueChange = { viewModel.updateQuestionText(it) },
+                    placeholder = { Text("e.g. Explain how zygote process works in Android.") },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = TranslucentCardBg,
+                        unfocusedContainerColor = TranslucentCardBg,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    )
+                )
+
+                Text(
+                    text = "Official Solution Explanation (For grading reference)",
+                    color = TextSecondary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                OutlinedTextField(
+                    value = state.voiceSolution,
+                    onValueChange = { viewModel.updateVoiceSolution(it) },
+                    placeholder = { Text("Write the correct detailed explanation here...") },
+                    modifier = Modifier.fillMaxWidth().height(120.dp),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = TranslucentCardBg,
+                        unfocusedContainerColor = TranslucentCardBg,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    )
+                )
 
             } else {
                 Text(
@@ -2283,7 +2742,7 @@ fun SessionConfigScreen(
     var searchText by remember { mutableStateOf("") }
 
     var allowedTypes by remember {
-        mutableStateOf(setOf(GameCaseType.MULTIPLE_CHOICE, GameCaseType.FILL_IN_THE_BLANK, GameCaseType.SELF_EVALUATED))
+        mutableStateOf(setOf(GameCaseType.MULTIPLE_CHOICE, GameCaseType.FILL_IN_THE_BLANK, GameCaseType.SELF_EVALUATED, GameCaseType.VOICE))
     }
 
     val maxCards = remember(categoriesList, allowedTypes, sessionState.allCasesInDb) {
@@ -2294,6 +2753,7 @@ fun SessionConfigScreen(
                 is ImageChoiceCase -> allowedTypes.contains(GameCaseType.MULTIPLE_CHOICE)
                 is FillInTheBlankCase -> allowedTypes.contains(GameCaseType.FILL_IN_THE_BLANK)
                 is SelfEvaluatedCase -> allowedTypes.contains(GameCaseType.SELF_EVALUATED)
+                is VoiceCase -> allowedTypes.contains(GameCaseType.VOICE)
                 else -> false
             }
         }
@@ -2708,6 +3168,7 @@ fun SessionConfigScreen(
                                                                 is ImageChoiceCase -> allowedTypes.contains(GameCaseType.MULTIPLE_CHOICE)
                                                                 is FillInTheBlankCase -> allowedTypes.contains(GameCaseType.FILL_IN_THE_BLANK)
                                                                 is SelfEvaluatedCase -> allowedTypes.contains(GameCaseType.SELF_EVALUATED)
+                                                                is VoiceCase -> allowedTypes.contains(GameCaseType.VOICE)
                                                                 else -> false
                                                             }
                                                         }
@@ -2958,7 +3419,8 @@ fun SessionConfigScreen(
                         val types = listOf(
                             GameCaseType.MULTIPLE_CHOICE to "Opción Múltiple / Imagen",
                             GameCaseType.FILL_IN_THE_BLANK to "Completar Espacios",
-                            GameCaseType.SELF_EVALUATED to "Autoevaluación (Revisión Manual)"
+                            GameCaseType.SELF_EVALUATED to "Autoevaluación (Revisión Manual)",
+                            GameCaseType.VOICE to "Preguntas de Voz (Grabación de Audio)"
                         )
                         types.forEach { (type, label) ->
                             val isChecked = allowedTypes.contains(type)
@@ -3226,6 +3688,66 @@ fun GetReadyDeckScreen(
                 }
             }
 
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = "Filter by Question Type",
+                color = TextSecondary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // "All Types" Chip
+                val isAllTypesSelected = state.selectedCaseType == null
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isAllTypesSelected) NeonCyan.copy(alpha = 0.2f) else TranslucentCardBg)
+                        .border(1.dp, if (isAllTypesSelected) NeonCyan else TranslucentCardBorder, RoundedCornerShape(12.dp))
+                        .clickable { viewModel.selectCaseType(null) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = "All Types",
+                        color = if (isAllTypesSelected) TextPrimary else TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                // Question Types list
+                val allTypes = listOf(
+                    GameCaseType.MULTIPLE_CHOICE to "Opción Múltiple",
+                    GameCaseType.FILL_IN_THE_BLANK to "Completar Espacios",
+                    GameCaseType.SELF_EVALUATED to "Autoevaluación",
+                    GameCaseType.VOICE to "Voz"
+                )
+                allTypes.forEach { (type, label) ->
+                    val isSelected = state.selectedCaseType == type
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isSelected) NeonCyan.copy(alpha = 0.2f) else TranslucentCardBg)
+                            .border(1.dp, if (isSelected) NeonCyan else TranslucentCardBorder, RoundedCornerShape(12.dp))
+                            .clickable { viewModel.selectCaseType(type) }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (isSelected) TextPrimary else TextSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(16.dp))
 
             // Grouping Switch
@@ -3397,6 +3919,7 @@ fun GetReadyDeckCaseItem(
                     is ImageChoiceCase -> case.question
                     is FillInTheBlankCase -> case.textWithBlanks
                     is SelfEvaluatedCase -> case.question
+                    is VoiceCase -> case.question
                     else -> "Unsupported type"
                 },
                 color = TextPrimary,
@@ -3502,6 +4025,15 @@ fun GetReadyDeckCaseItem(
                             }
                         }
                     }
+                    is VoiceCase -> {
+                        Text(text = "Solución correcta oficial:", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = case.solution,
+                            color = TextSecondary,
+                            fontSize = 13.sp
+                        )
+                    }
                     is UnknownCase -> {
                         Text(
                             text = "Unknown case type options cannot be previewed.",
@@ -3541,9 +4073,9 @@ fun ManualReviewScreen(
     onBackToMenu: () -> Unit
 ) {
     val state by viewModel.state.collectAsState()
-    val selfCases = remember(state.cases) { state.cases.filter { it is SelfEvaluatedCase } }
+    val manualCases = remember(state.cases) { state.cases.filter { it is SelfEvaluatedCase || it is VoiceCase } }
     
-    if (selfCases.isEmpty()) {
+    if (manualCases.isEmpty()) {
         LaunchedEffect(Unit) {
             viewModel.finishManualReview()
         }
@@ -3553,13 +4085,8 @@ fun ManualReviewScreen(
         return
     }
 
-    val currentIndex = state.manualReviewIndex.coerceIn(0, selfCases.size - 1)
-    val currentCase = selfCases[currentIndex] as SelfEvaluatedCase
-    val expectedCount = currentCase.expectedAnswersCount
-    val userAnswers = state.userSelections[currentCase.id] ?: emptyList()
-    val selections = userAnswers.take(expectedCount) + List((expectedCount - userAnswers.size).coerceAtLeast(0)) { "" }
-    val reviews = state.selfEvaluationReviews[currentCase.id] ?: List(expectedCount) { null }
-
+    val currentIndex = state.manualReviewIndex.coerceIn(0, manualCases.size - 1)
+    val currentCase = manualCases[currentIndex]
     var showConfirmDialog by remember { mutableStateOf(false) }
 
     Column(
@@ -3583,7 +4110,7 @@ fun ManualReviewScreen(
                 color = TextPrimary
             )
             Text(
-                text = "${currentIndex + 1} de ${selfCases.size}",
+                text = "${currentIndex + 1} de ${manualCases.size}",
                 color = NeonCyan,
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.sp
@@ -3600,7 +4127,7 @@ fun ManualReviewScreen(
                 .clip(RoundedCornerShape(2.dp))
                 .background(Color.White.copy(alpha = 0.05f))
         ) {
-            val progress = (currentIndex + 1).toFloat() / selfCases.size
+            val progress = (currentIndex + 1).toFloat() / manualCases.size
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
@@ -3628,7 +4155,11 @@ fun ManualReviewScreen(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Text(
-                        text = currentCase.question,
+                        text = when (currentCase) {
+                            is SelfEvaluatedCase -> currentCase.question
+                            is VoiceCase -> currentCase.question
+                            else -> ""
+                        },
                         style = AppTypography.titleLarge.copy(fontSize = 18.sp),
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary
@@ -3636,16 +4167,92 @@ fun ManualReviewScreen(
 
                     Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(TranslucentCardBorder))
 
-                    Text(
-                        text = "Califica cada una de tus respuestas comparándolas con las respuestas correctas:",
-                        color = TextSecondary,
-                        fontSize = 12.sp
-                    )
+                    when (currentCase) {
+                        is SelfEvaluatedCase -> {
+                            val expectedCount = currentCase.expectedAnswersCount
+                            val userAnswers = state.userSelections[currentCase.id] ?: emptyList()
+                            val selections = userAnswers.take(expectedCount) + List((expectedCount - userAnswers.size).coerceAtLeast(0)) { "" }
+                            val reviews = state.selfEvaluationReviews[currentCase.id] ?: List(expectedCount) { null }
 
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        for (i in 0 until expectedCount) {
-                            val answerText = selections[i]
-                            val isChecked = if (i < reviews.size) reviews[i] else null
+                            Text(
+                                text = "Califica cada una de tus respuestas comparándolas con las respuestas correctas:",
+                                color = TextSecondary,
+                                fontSize = 12.sp
+                            )
+
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                for (i in 0 until expectedCount) {
+                                    val answerText = selections[i]
+                                    val isChecked = if (i < reviews.size) reviews[i] else null
+
+                                    val rowBg = when (isChecked) {
+                                        true -> CorrectGreen.copy(alpha = 0.1f)
+                                        false -> NeonMagenta.copy(alpha = 0.1f)
+                                        null -> Color.White.copy(alpha = 0.02f)
+                                    }
+                                    
+                                    val rowBorder = when (isChecked) {
+                                        true -> CorrectGreen.copy(alpha = 0.3f)
+                                        false -> NeonMagenta.copy(alpha = 0.3f)
+                                        null -> TranslucentCardBorder
+                                    }
+
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(rowBg)
+                                            .border(1.dp, rowBorder, RoundedCornerShape(10.dp))
+                                            .padding(12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Tu Respuesta ${i + 1}",
+                                                color = TextSecondary,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = if (answerText.isBlank()) "(Vacío)" else answerText,
+                                                color = TextPrimary,
+                                                fontSize = 14.sp
+                                            )
+                                        }
+
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(if (isChecked == true) CorrectGreen else Color.White.copy(alpha = 0.05f))
+                                                    .clickable {
+                                                        viewModel.toggleSelfEvaluatedGrading(currentCase.id, i, true, expectedCount)
+                                                    }
+                                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                            ) {
+                                                Text("Correcta", color = if (isChecked == true) DarkBgStart else TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(if (isChecked == false) NeonMagenta else Color.White.copy(alpha = 0.05f))
+                                                    .clickable {
+                                                        viewModel.toggleSelfEvaluatedGrading(currentCase.id, i, false, expectedCount)
+                                                    }
+                                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                            ) {
+                                                Text("Incorrecta", color = if (isChecked == false) TextPrimary else TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        is VoiceCase -> {
+                            val transcription = state.transcribedTexts[currentCase.id] ?: ""
+                            val reviews = state.selfEvaluationReviews[currentCase.id] ?: emptyList()
+                            val isChecked = reviews.firstOrNull()
 
                             val rowBg = when (isChecked) {
                                 true -> CorrectGreen.copy(alpha = 0.1f)
@@ -3659,56 +4266,64 @@ fun ManualReviewScreen(
                                 null -> TranslucentCardBorder
                             }
 
-                            Row(
+                            Text(
+                                text = "Califica tu explicación por voz comparándola con la solución oficial:",
+                                color = TextSecondary,
+                                fontSize = 12.sp
+                            )
+
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(12.dp))
                                     .background(rowBg)
-                                    .border(1.dp, rowBorder, RoundedCornerShape(10.dp))
-                                    .padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                    .border(1.dp, rowBorder, RoundedCornerShape(12.dp))
+                                    .padding(16.dp)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Tu Respuesta ${i + 1}",
-                                        color = TextSecondary,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = if (answerText.isBlank()) "(Vacío)" else answerText,
-                                        color = TextPrimary,
-                                        fontSize = 14.sp
-                                    )
-                                }
-
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = "Tu Respuesta de Voz Transcrita:",
+                                    color = TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = if (transcription.isBlank()) "(Sin grabación/Vacío)" else transcription,
+                                    color = TextPrimary,
+                                    fontSize = 14.sp
+                                )
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
                                     Box(
                                         modifier = Modifier
+                                            .weight(1f)
                                             .clip(RoundedCornerShape(8.dp))
                                             .background(if (isChecked == true) CorrectGreen else Color.White.copy(alpha = 0.05f))
-                                            .clickable {
-                                                viewModel.toggleSelfEvaluatedGrading(currentCase.id, i, true, expectedCount)
-                                            }
-                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                            .clickable { viewModel.toggleVoiceCaseGrading(currentCase.id, true) }
+                                            .padding(vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Text("Correcta", color = if (isChecked == true) DarkBgStart else TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Text("Correcta", color = if (isChecked == true) DarkBgStart else TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                     }
+                                    
                                     Box(
                                         modifier = Modifier
+                                            .weight(1f)
                                             .clip(RoundedCornerShape(8.dp))
                                             .background(if (isChecked == false) NeonMagenta else Color.White.copy(alpha = 0.05f))
-                                            .clickable {
-                                                viewModel.toggleSelfEvaluatedGrading(currentCase.id, i, false, expectedCount)
-                                            }
-                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                            .clickable { viewModel.toggleVoiceCaseGrading(currentCase.id, false) }
+                                            .padding(vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Text("Incorrecta", color = if (isChecked == false) TextPrimary else TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Text("Incorrecta", color = if (isChecked == false) TextPrimary else TextSecondary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
                         }
+                        else -> {}
                     }
                 }
             }
@@ -3719,19 +4334,31 @@ fun ManualReviewScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "Respuestas Correctas Sugeridas:",
+                        text = "Solución Correcta Oficial:",
                         color = TextPrimary,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp
                     )
 
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        currentCase.solutions.forEach { solution ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("•", color = NeonCyan, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 8.dp))
-                                Text(text = solution, color = TextSecondary, fontSize = 13.sp)
+                    when (currentCase) {
+                        is SelfEvaluatedCase -> {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                currentCase.solutions.forEach { solution ->
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text("•", color = NeonCyan, fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 8.dp))
+                                        Text(text = solution, color = TextSecondary, fontSize = 13.sp)
+                                    }
+                                }
                             }
                         }
+                        is VoiceCase -> {
+                            Text(
+                                text = currentCase.solution,
+                                color = TextSecondary,
+                                fontSize = 13.sp
+                            )
+                        }
+                        else -> {}
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
@@ -3779,10 +4406,21 @@ fun ManualReviewScreen(
                 )
             }
 
-            val isLast = currentIndex == selfCases.size - 1
+            val isLast = currentIndex == manualCases.size - 1
             val buttonText = if (isLast) "Finalizar Revisión" else "Siguiente"
 
-            val isCurrentGradingComplete = reviews.size >= expectedCount && reviews.take(expectedCount).all { it != null }
+            val isCurrentGradingComplete = when (currentCase) {
+                is SelfEvaluatedCase -> {
+                    val reviews = state.selfEvaluationReviews[currentCase.id] ?: emptyList()
+                    val expected = currentCase.expectedAnswersCount
+                    reviews.size >= expected && reviews.take(expected).all { it != null }
+                }
+                is VoiceCase -> {
+                    val reviews = state.selfEvaluationReviews[currentCase.id] ?: emptyList()
+                    reviews.isNotEmpty() && reviews.firstOrNull() != null
+                }
+                else -> false
+            }
 
             Box(
                 modifier = Modifier

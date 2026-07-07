@@ -46,5 +46,7 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>GetReadyDeck needs microphone access to record your verbal answers during Voice study cards.</string>
 </dict>
 </plist>

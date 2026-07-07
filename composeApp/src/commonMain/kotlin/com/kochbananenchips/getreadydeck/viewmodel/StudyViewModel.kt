@@ -2,6 +2,7 @@ package com.kochbananenchips.getreadydeck.viewmodel
 
 import com.kochbananenchips.getreadydeck.model.*
 import com.kochbananenchips.getreadydeck.repository.CaseRepository
+import com.kochbananenchips.getreadydeck.util.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,7 +21,15 @@ enum class TimerType {
 enum class GameCaseType {
     MULTIPLE_CHOICE,
     FILL_IN_THE_BLANK,
-    SELF_EVALUATED
+    SELF_EVALUATED,
+    VOICE
+}
+
+enum class VoiceRecordingState {
+    IDLE,
+    RECORDING,
+    STOPPED,
+    TRANSCRIBING
 }
 
 data class SessionConfig(
@@ -32,7 +41,7 @@ data class SessionConfig(
     val useCardCustomTimers: Boolean = true,
     val revealAnswersImmediately: Boolean = true,
     val selectedCategories: List<String>? = null, // null means "All". If non-null, lists the selected categories in their custom sorted order.
-    val allowedTypes: Set<GameCaseType> = setOf(GameCaseType.MULTIPLE_CHOICE, GameCaseType.FILL_IN_THE_BLANK, GameCaseType.SELF_EVALUATED)
+    val allowedTypes: Set<GameCaseType> = setOf(GameCaseType.MULTIPLE_CHOICE, GameCaseType.FILL_IN_THE_BLANK, GameCaseType.SELF_EVALUATED, GameCaseType.VOICE)
 )
 
 data class StudySessionState(
@@ -56,7 +65,12 @@ data class StudySessionState(
     val isManualReviewing: Boolean = false,
     val manualReviewIndex: Int = 0,
     val allCasesInDb: List<Case> = emptyList(),
-    val confirmedEvaluations: Set<String> = emptySet()
+    val confirmedEvaluations: Set<String> = emptySet(),
+    val voiceRecordingState: VoiceRecordingState = VoiceRecordingState.IDLE,
+    val voiceRecordingDuration: Int = 0,
+    val voicePermissionState: PermissionState = PermissionState.NOT_DETERMINED,
+    val transcribedTexts: Map<String, String> = emptyMap(),
+    val voiceRecordingAmplitude: Float = 0.0f
 ) {
     val currentCase: Case?
         get() = if (currentIndex >= 0 && currentIndex < cases.size) cases[currentIndex] else null
@@ -79,8 +93,10 @@ data class StudySessionState(
 
 class StudyViewModel(
     private val repository: CaseRepository,
-    private val scope: CoroutineScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
+    private val scope: CoroutineScope = CoroutineScope(Dispatchers.Main + SupervisorJob()),
+    private val storageDir: String = "."
 ) {
+    private val recorder = AudioRecorder(storageDir)
     private val _state = MutableStateFlow(StudySessionState())
     val state: StateFlow<StudySessionState> = _state.asStateFlow()
     private var timerJob: kotlinx.coroutines.Job? = null
@@ -143,6 +159,7 @@ class StudyViewModel(
                     is ImageChoiceCase -> config.allowedTypes.contains(GameCaseType.MULTIPLE_CHOICE)
                     is FillInTheBlankCase -> config.allowedTypes.contains(GameCaseType.FILL_IN_THE_BLANK)
                     is SelfEvaluatedCase -> config.allowedTypes.contains(GameCaseType.SELF_EVALUATED)
+                    is VoiceCase -> config.allowedTypes.contains(GameCaseType.VOICE)
                     else -> false
                 }
             }
@@ -351,8 +368,8 @@ class StudyViewModel(
 
     fun nextManualReview() {
         _state.update { state ->
-            val selfCases = state.cases.filter { it is SelfEvaluatedCase }
-            val nextIdx = (state.manualReviewIndex + 1).coerceAtMost(selfCases.size - 1)
+            val manualCases = state.cases.filter { it is SelfEvaluatedCase || it is VoiceCase }
+            val nextIdx = (state.manualReviewIndex + 1).coerceAtMost(manualCases.size - 1)
             state.copy(manualReviewIndex = nextIdx)
         }
     }
@@ -391,6 +408,9 @@ class StudyViewModel(
             is SelfEvaluatedCase -> {
                 false // For self-evaluated inline questions, grading is finalized via confirmEvaluation()
             }
+            is VoiceCase -> {
+                false // For voice inline questions, grading is finalized via confirmEvaluation()
+            }
             is UnknownCase -> false
             is PlaceholderCase -> false
         }
@@ -401,10 +421,16 @@ class StudyViewModel(
                 put(currentCase.id, isCorrect)
             }
             val newSkipped = state.skippedCases - currentCase.id
+            val newSelections = if (currentCase is VoiceCase) {
+                state.userSelections + (currentCase.id to listOf(state.transcribedTexts[currentCase.id] ?: ""))
+            } else {
+                state.userSelections
+            }
             state.copy(
                 submittedCases = newSubmitted,
                 gradedAnswers = newGraded,
-                skippedCases = newSkipped
+                skippedCases = newSkipped,
+                userSelections = newSelections
             )
         }
 
@@ -417,9 +443,17 @@ class StudyViewModel(
         _state.update { state ->
             val newConfirmed = state.confirmedEvaluations + caseId
             val reviews = state.selfEvaluationReviews[caseId]
-            val caseObj = state.cases.firstOrNull { it.id == caseId } as? SelfEvaluatedCase
-            val expected = caseObj?.expectedAnswersCount ?: 1
-            val allCorrect = reviews != null && reviews.size >= expected && reviews.take(expected).all { it == true }
+            val caseObj = state.cases.firstOrNull { it.id == caseId }
+            val allCorrect = when (caseObj) {
+                is SelfEvaluatedCase -> {
+                    val expected = caseObj.expectedAnswersCount
+                    reviews != null && reviews.size >= expected && reviews.take(expected).all { it == true }
+                }
+                is VoiceCase -> {
+                    reviews != null && reviews.isNotEmpty() && reviews.firstOrNull() == true
+                }
+                else -> false
+            }
             val newGraded = state.gradedAnswers.toMutableMap().apply {
                 put(caseId, allCorrect)
             }
@@ -433,8 +467,8 @@ class StudyViewModel(
     fun confirmFinalization() {
         timerJob?.cancel()
         val currentState = _state.value
-        val hasSelfEvaluated = fullSessionPool.any { it is SelfEvaluatedCase }
-        if (!currentState.config.revealAnswersImmediately && hasSelfEvaluated && !currentState.isManualReviewing) {
+        val hasManualReview = fullSessionPool.any { it is SelfEvaluatedCase || it is VoiceCase }
+        if (!currentState.config.revealAnswersImmediately && hasManualReview && !currentState.isManualReviewing) {
             _state.update { it.copy(isManualReviewing = true, manualReviewIndex = 0, cases = fullSessionPool) }
         } else {
             _state.update { it.copy(isSessionFinished = true, isManualReviewing = false, cases = fullSessionPool) }
@@ -443,5 +477,128 @@ class StudyViewModel(
 
     fun clear() {
         timerJob?.cancel()
+        recordingTimerJob?.cancel()
+    }
+
+    private var recordingTimerJob: kotlinx.coroutines.Job? = null
+
+    fun updateVoicePermissionState(permState: PermissionState) {
+        _state.update { it.copy(voicePermissionState = permState) }
+    }
+
+    fun startVoiceRecording() {
+        recordingTimerJob?.cancel()
+        val success = recorder.startRecording()
+        if (!success) {
+            _state.update { 
+                it.copy(
+                    voicePermissionState = PermissionState.DENIED_PERMANENTLY,
+                    voiceRecordingState = VoiceRecordingState.IDLE,
+                    voiceRecordingDuration = 0,
+                    voiceRecordingAmplitude = 0.0f
+                )
+            }
+            return
+        }
+
+        _state.update {
+            it.copy(
+                voiceRecordingState = VoiceRecordingState.RECORDING,
+                voiceRecordingDuration = 0,
+                voiceRecordingAmplitude = 0.0f
+            )
+        }
+
+        recordingTimerJob = scope.launch {
+            var msCounter = 0
+            while (true) {
+                kotlinx.coroutines.delay(100)
+                msCounter += 100
+                val amp = recorder.getActiveAmplitude()
+                _state.update { state ->
+                    val durationUpdate = if (msCounter >= 1000) {
+                        msCounter = 0
+                        state.voiceRecordingDuration + 1
+                    } else {
+                        state.voiceRecordingDuration
+                    }
+                    state.copy(
+                        voiceRecordingDuration = durationUpdate,
+                        voiceRecordingAmplitude = amp
+                    )
+                }
+            }
+        }
+    }
+
+    fun stopVoiceRecording() {
+        recordingTimerJob?.cancel()
+        val wavPath = recorder.stopRecording()
+        if (wavPath != null) {
+            println("GetReadyDeck Desktop: Voice recording saved to: $wavPath")
+        }
+        val currentCase = _state.value.currentCase as? VoiceCase ?: return
+        _state.update { it.copy(voiceRecordingState = VoiceRecordingState.TRANSCRIBING) }
+        scope.launch {
+            kotlinx.coroutines.delay(1200) // 1.2s mock transcription delay
+            
+            val words = currentCase.solution.replace(Regex("[^a-zA-Z0-9\\s]"), "").split("\\s+".toRegex())
+            val keywords = words.filter { it.length > 4 }.take(10).joinToString(", ")
+            val mockTranscription = "Well, basically, I think that for this question, we should focus on: $keywords. That covers the core details of ${currentCase.question.replace("?", "")}."
+            
+            _state.update {
+                it.copy(
+                    voiceRecordingState = VoiceRecordingState.STOPPED,
+                    transcribedTexts = it.transcribedTexts + (currentCase.id to mockTranscription)
+                )
+            }
+        }
+    }
+
+    fun retryVoiceRecording() {
+        recordingTimerJob?.cancel()
+        recorder.stopRecording()
+        val currentCase = _state.value.currentCase ?: return
+        _state.update {
+            it.copy(
+                voiceRecordingState = VoiceRecordingState.IDLE,
+                voiceRecordingDuration = 0,
+                transcribedTexts = it.transcribedTexts - currentCase.id
+            )
+        }
+    }
+
+    fun updateTranscribedText(caseId: String, text: String) {
+        _state.update { state ->
+            state.copy(transcribedTexts = state.transcribedTexts + (caseId to text))
+        }
+    }
+
+    fun toggleVoiceCaseGrading(caseId: String, isCorrect: Boolean) {
+        _state.update { state ->
+            val newReviews = state.selfEvaluationReviews.toMutableMap().apply {
+                put(caseId, listOf(isCorrect))
+            }
+            val newGraded = state.gradedAnswers.toMutableMap().apply {
+                put(caseId, isCorrect)
+            }
+            state.copy(
+                selfEvaluationReviews = newReviews,
+                gradedAnswers = newGraded
+            )
+        }
+    }
+
+    fun skipVoiceCase(caseId: String) {
+        _state.update { state ->
+            val newSkipped = state.skippedCases + caseId
+            val newGraded = state.gradedAnswers.toMutableMap().apply {
+                put(caseId, false)
+            }
+            state.copy(
+                skippedCases = newSkipped,
+                gradedAnswers = newGraded
+            )
+        }
     }
 }

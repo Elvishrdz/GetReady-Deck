@@ -7,6 +7,7 @@ import com.kochbananenchips.getreadydeck.model.FillInTheBlankCase
 import com.kochbananenchips.getreadydeck.model.ImageChoiceCase
 import com.kochbananenchips.getreadydeck.model.ImageOption
 import com.kochbananenchips.getreadydeck.model.SelfEvaluatedCase
+import com.kochbananenchips.getreadydeck.model.VoiceCase
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.builtins.ListSerializer
 import okio.FileSystem
@@ -311,6 +312,165 @@ class FileCaseRepository(
             correctAnswers = listOf("JVM", "frameworks"),
             explanation = "KMP shares logic by compiling common code to platform-specific formats: JVM bytecode for Android, and native libraries/frameworks (like Objective-C/Swift compatible frameworks) for iOS.",
             category = "Android & KMP"
+        ),
+        MultipleChoiceCase(
+            id = "an_fragment_constructor",
+            question = "Why is it recommended to use only the default empty constructor to instantiate a Fragment?",
+            options = listOf(
+                "Custom constructors are not supported in Kotlin",
+                "When Android recreates a Fragment (e.g. on orientation change), it calls the default constructor via reflection, causing custom arguments to be lost",
+                "Using custom constructors makes the Fragment run 50% slower",
+                "It is required by the Android Gradle Plugin to build successfully"
+            ),
+            correctIndices = listOf(1),
+            explanation = "During state recreation (such as orientation changes or low-memory conditions), the OS recreates fragments by calling their default parameterless constructor. Any arguments passed via a custom constructor are lost. Using arguments bundles ensures they are correctly serialized and restored.",
+            category = "Android Basics"
+        ),
+        MultipleChoiceCase(
+            id = "an_ondestroy_only",
+            question = "In which scenario can an Activity be destroyed (calling onDestroy()) without onPause() and onStop() ever being invoked?",
+            options = listOf(
+                "When you call finish() inside the Activity's onCreate() method",
+                "When the device battery drops below 5%",
+                "When the user locks the screen immediately after launching the app",
+                "When the app process is killed by the system to reclaim memory"
+            ),
+            correctIndices = listOf(0),
+            explanation = "If you call finish() inside onCreate(), the activity is immediately skipped to the destroyed state without passing through the started or resumed states, meaning onStart(), onResume(), onPause(), and onStop() are never invoked.",
+            category = "Android Basics"
+        ),
+        MultipleChoiceCase(
+            id = "an_singletask_launch",
+            question = "What happens when you launch an Activity configured as singleTask when an instance of this Activity already exists in the backstack?",
+            options = listOf(
+                "A new instance is created and placed at the top of the stack",
+                "The existing instance is brought to the top, and all activities on top of it are cleared (destroyed), delivering the intent via onNewIntent()",
+                "The app crashes with a BackstackCollisionException",
+                "The system ignores the launch request and keeps the current activity in focus"
+            ),
+            correctIndices = listOf(1),
+            explanation = "With singleTask, the system checks if the activity already exists in a task. If it does, Android brings that activity to the top by destroying all activities that sit on top of it. The existing instance then receives the launch intent through onNewIntent().",
+            category = "Android Basics"
+        ),
+        SelfEvaluatedCase(
+            id = "an_context_types",
+            question = "Explain what Context is in Android and list at least two differences between Application Context and Activity Context.",
+            expectedAnswersCount = 3,
+            solutions = listOf(
+                "Context is a handle to the system environment providing access to resources, databases, preferences, and OS services",
+                "Application Context is a singleton tied to the process lifecycle, while Activity Context is bound to the short-lived UI lifecycle",
+                "Activity Context supports UI operations like showing dialogs or inflating layouts with themes, whereas Application Context cannot show dialogs",
+                "Using Activity Context for long-lived objects (like singletons) causes memory leaks; Application Context is safe for those"
+            ),
+            explanation = "Context provides access to system services and app assets. Activity Context is linked to a UI lifecycle and should be used for UI/Theme-related tasks. Application Context lives as long as the app process, making it safe for background or singleton references without causing memory leaks.",
+            category = "Android Basics"
+        ),
+        MultipleChoiceCase(
+            id = "an_zygote_fork",
+            question = "How does the Zygote process speed up the startup time of new Android applications?",
+            options = listOf(
+                "It compiles Kotlin to native assembly during device boot",
+                "It forks itself to spawn new app processes, allowing them to share preloaded framework classes and resources in memory via copy-on-write",
+                "It runs as a daemon thread that disables garbage collection during launch",
+                "It runs activities directly in kernel space without loading a virtual machine"
+            ),
+            correctIndices = listOf(1),
+            explanation = "Zygote starts at boot time, preloads framework classes and resources, and forks itself when a new app is launched. This provides a pre-warmed virtual machine process instantly and saves memory by sharing common pages via copy-on-write (COW).",
+            category = "Android Advanced"
+        ),
+        MultipleChoiceCase(
+            id = "an_service_thread",
+            question = "On which thread does an Android Service run by default?",
+            options = listOf(
+                "A dedicated background worker thread pool managed by the system",
+                "The main thread (UI thread) of its hosting process",
+                "A random thread allocated dynamically by the thread pool executor",
+                "The binder thread pool of the operating system"
+            ),
+            correctIndices = listOf(1),
+            explanation = "By default, an Android Service runs entirely on the main (UI) thread of the application. It does not spawn its own thread. If you perform heavy operations inside a Service, you must manually run them on background threads to avoid Application Not Responding (ANR) errors.",
+            category = "Android Advanced"
+        ),
+        MultipleChoiceCase(
+            id = "an_shared_prefs",
+            question = "What is the key difference between SharedPreferences.Editor's commit() and apply() methods?",
+            options = listOf(
+                "commit() encrypts the data, whereas apply() writes plain text",
+                "commit() writes data synchronously to disk and returns a boolean; apply() writes to memory synchronously and pushes the disk write to an asynchronous background task, returning no value",
+                "apply() was deprecated in API 21, and only commit() should be used in modern apps",
+                "commit() requires a CoroutineScope to run, whereas apply() is blocking"
+            ),
+            correctIndices = listOf(1),
+            explanation = "commit() writes its changes to disk synchronously, which can block the main thread and cause UI stuttering. apply() writes to memory immediately and schedules an asynchronous disk write, making it much safer to call from the UI thread.",
+            category = "Android Advanced"
+        ),
+        SelfEvaluatedCase(
+            id = "an_memory_leak_oom",
+            question = "Describe the difference between a Memory Leak and an OutOfMemory (OOM) Error in Android.",
+            expectedAnswersCount = 3,
+            solutions = listOf(
+                "A memory leak occurs when an unused object is held in memory by an active reference chain, preventing the garbage collector from reclaiming it",
+                "An OutOfMemory error is a crash that occurs when the JVM has no more heap space left to allocate a new object",
+                "Persistent memory leaks gradually fill up the heap space, eventually triggering an OutOfMemory error on subsequent allocations",
+                "Memory leaks are diagnosed with tools like LeakCanary, while OOM is the crash consequence logged in analytics"
+            ),
+            explanation = "A Memory Leak is a reference bug where memory remains allocated but unreachable. OutOfMemory Error is the fatal JVM crash when the system runs out of heap space (often triggered by persistent leaks or loading massive assets like raw images at once).",
+            category = "Memory & Performance"
+        ),
+        MultipleChoiceCase(
+            id = "an_foreground_notification",
+            question = "What is the primary requirement to run a Foreground Service in Android API 26+?",
+            options = listOf(
+                "It must run in a separate process configured in AndroidManifest.xml",
+                "It must display a persistent, non-dismissible notification to the user to make them aware of the background work",
+                "It must request the ACCESS_FINE_LOCATION permission",
+                "It must only be started when the device is charging"
+            ),
+            correctIndices = listOf(1),
+            explanation = "A Foreground Service represents background work that is important to the user. Android forces apps to display a persistent notification so users are aware of the background activity and resource usage.",
+            category = "Android Advanced"
+        ),
+        VoiceCase(
+            id = "vo_lifecycle",
+            question = "Explain the complete lifecycle of an Android Activity from launch to destruction, listing key state changes.",
+            solution = "When an Activity starts, onCreate() initializes the UI, onStart() makes it visible, and onResume() makes it interactive. When it loses focus, onPause() pauses animations or background tasks, onStop() hides the UI, and onDestroy() releases resources and destroys the Activity.",
+            explanation = "The Activity lifecycle is managed by the OS using state transitions. Proper understanding of these callbacks is critical for managing UI state, system resources, and memory leaks.",
+            category = "Android Basics"
+        ),
+        VoiceCase(
+            id = "vo_dispatchers",
+            question = "Describe the primary dispatchers available in Kotlin Coroutines and when you should use each one.",
+            solution = "Dispatchers.Main is for UI operations. Dispatchers.IO is for blocking network or disk input/output tasks. Dispatchers.Default is optimized for CPU-heavy tasks like sorting lists or parsing JSON. Dispatchers.Unconfined starts the coroutine on the current thread but resumes it on whatever thread the suspension completed on.",
+            explanation = "Choosing the right dispatcher is key to performance. Running disk operations on Dispatchers.Main freezes the UI, while running CPU-heavy sorting on Dispatchers.IO might exhaust background threads.",
+            category = "Kotlin Coroutines"
+        ),
+        VoiceCase(
+            id = "vo_viewmodel",
+            question = "What is the role of a ViewModel in Android, and how does it survive configuration changes like screen rotation?",
+            solution = "The ViewModel stores and manages UI-related data in a lifecycle-aware way. It survives configuration changes because it is retained in memory by the ViewModelStoreOwner (like the Activity or Fragment). When rotation occurs, the Activity is destroyed and recreated, but the ViewModelStore retains the same ViewModel instance.",
+            explanation = "ViewModels separate UI data controller logic from views, preventing data loss during configuration changes and avoiding memory leaks by not keeping direct references to Views or Contexts.",
+            category = "Android Architecture"
+        ),
+        VoiceCase(
+            id = "vo_diffutil",
+            question = "Explain how DiffUtil works in a RecyclerView Adapter and why it is preferred over notifyDataSetChanged().",
+            solution = "DiffUtil calculates the difference between two lists using Eugene Myers' difference algorithm. It runs on a background thread and computes specific updates like items inserted, removed, or moved. It is preferred because it performs minimal updates with animations, whereas notifyDataSetChanged() invalidates the entire list, redraws every visible item, and destroys state/focus.",
+            explanation = "DiffUtil improves performance significantly, especially for large lists, by executing precise UI mutations instead of a complete redraw.",
+            category = "Android UI"
+        ),
+        VoiceCase(
+            id = "vo_flow_vs_livedata",
+            question = "Compare LiveData and Kotlin StateFlow. What are the key differences between them in Android development?",
+            solution = "LiveData is lifecycle-aware and automatically stops observing when the lifecycle is inactive, and always runs on the main thread. StateFlow is a hot Flow from Kotlin Coroutines that requires a CoroutineScope to collect. StateFlow is not naturally lifecycle-aware, so it must be collected using repeatOnLifecycle or flowWithLifecycle API to prevent collecting data in the background.",
+            explanation = "StateFlow is part of Kotlin Multiplatform and offers rich coroutine operator support, whereas LiveData is Android-specific and simpler but more limited.",
+            category = "Kotlin Coroutines"
+        ),
+        VoiceCase(
+            id = "vo_memory_leak",
+            question = "What is a memory leak in Android, and what are some common causes and ways to detect them?",
+            solution = "A memory leak happens when an unused object is retained in memory because a longer-lived object holds a reference to it, preventing GC. Common causes include holding activity contexts in singletons, registering listeners without unregistering, and non-static inner classes. We can detect them using tools like LeakCanary or Profiler.",
+            explanation = "Memory leaks degrade application performance over time and eventually lead to OutOfMemoryErrors (OOM). Profiling and LeakCanary automate leak detection.",
+            category = "Memory & Performance"
         )
     )
 
