@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -42,7 +43,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
 import com.kochbananenchips.getreadydeck.components.*
 import com.kochbananenchips.getreadydeck.model.*
-import com.kochbananenchips.getreadydeck.repository.FileCaseRepository
+import com.kochbananenchips.getreadydeck.repository.*
 import com.kochbananenchips.getreadydeck.util.PermissionHelper
 import com.kochbananenchips.getreadydeck.util.PermissionState
 import com.kochbananenchips.getreadydeck.theme.*
@@ -55,15 +56,18 @@ enum class Screen {
     SESSION_CONFIG,
     STUDY_SESSION,
     CREATE_CASE,
-    GET_READY_DECK
+    GET_READY_DECK,
+    SETTINGS
 }
 
 @Composable
 fun App(storageDir: String = ".") {
     val repository = remember { FileCaseRepository(storageDir) }
-    val studyViewModel = remember { StudyViewModel(repository = repository, storageDir = storageDir) }
+    val settingsRepository = remember { FileSettingsRepository(storageDir) }
+    val studyViewModel = remember { StudyViewModel(repository = repository, settingsRepository = settingsRepository, storageDir = storageDir) }
     val createViewModel = remember { CreateCaseViewModel(repository) }
     val getReadyDeckViewModel = remember { GetReadyDeckViewModel(repository) }
+    val settingsViewModel = remember { SettingsViewModel(settingsRepository) }
 
     var currentScreen by remember { mutableStateOf(Screen.MAIN_MENU) }
 
@@ -91,6 +95,9 @@ fun App(storageDir: String = ".") {
                         },
                         onGetReadyDeckClick = {
                             currentScreen = Screen.GET_READY_DECK
+                        },
+                        onSettingsClick = {
+                            currentScreen = Screen.SETTINGS
                         }
                     )
                     Screen.SESSION_CONFIG -> SessionConfigScreen(
@@ -103,6 +110,7 @@ fun App(storageDir: String = ".") {
                     )
                     Screen.STUDY_SESSION -> StudySessionScreen(
                         viewModel = studyViewModel,
+                        settingsRepository = settingsRepository,
                         onBackToMenu = { currentScreen = Screen.MAIN_MENU }
                     )
                     Screen.CREATE_CASE -> CreateCaseScreen(
@@ -111,6 +119,10 @@ fun App(storageDir: String = ".") {
                     )
                     Screen.GET_READY_DECK -> GetReadyDeckScreen(
                         viewModel = getReadyDeckViewModel,
+                        onBackClick = { currentScreen = Screen.MAIN_MENU }
+                    )
+                    Screen.SETTINGS -> SettingsScreen(
+                        viewModel = settingsViewModel,
                         onBackClick = { currentScreen = Screen.MAIN_MENU }
                     )
                 }
@@ -203,12 +215,26 @@ fun MainMenuScreen(
     studyViewModel: StudyViewModel,
     onCreateCaseClick: () -> Unit,
     onStartSessionClick: () -> Unit,
-    onGetReadyDeckClick: () -> Unit
+    onGetReadyDeckClick: () -> Unit,
+    onSettingsClick: () -> Unit
 ) {
     val sessionState by studyViewModel.state.collectAsState()
 
     Box(modifier = Modifier.fillMaxSize()) {
         MainMenuShaderBackground()
+
+        IconButton(
+            onClick = onSettingsClick,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(16.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Settings,
+                contentDescription = "Settings",
+                tint = TextPrimary
+            )
+        }
 
         Column(
             modifier = Modifier
@@ -408,6 +434,7 @@ fun MainMenuScreen(
 @Composable
 fun StudySessionScreen(
     viewModel: StudyViewModel,
+    settingsRepository: SettingsRepository,
     onBackToMenu: () -> Unit
 ) {
     val state by viewModel.state.collectAsState()
@@ -577,6 +604,7 @@ fun StudySessionScreen(
                             submittedCases = state.submittedCases - nextCase.id
                         ),
                         viewModel = viewModel,
+                        settingsRepository = settingsRepository,
                         onNextClick = {}
                     )
                 }
@@ -657,6 +685,7 @@ fun StudySessionScreen(
                         case = currentCase,
                         state = state,
                         viewModel = viewModel,
+                        settingsRepository = settingsRepository,
                         onNextClick = { triggerNext(true) }
                     )
                 }
@@ -682,6 +711,7 @@ fun CaseCardContent(
     case: Case,
     state: StudySessionState,
     viewModel: StudyViewModel,
+    settingsRepository: SettingsRepository,
     onNextClick: () -> Unit
 ) {
     val isSubmitted = state.submittedCases.contains(case.id)
@@ -747,7 +777,8 @@ fun CaseCardContent(
                         viewModel.selectMultipleChoiceOption(case.id, value, isMultiSelect = true)
                     }
                 },
-                viewModel = viewModel
+                viewModel = viewModel,
+                settingsRepository = settingsRepository
             )
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -845,7 +876,8 @@ fun CaseRenderer(
     isSubmitted: Boolean,
     isCorrect: Boolean?,
     onAnswerChanged: (List<String>) -> Unit,
-    viewModel: StudyViewModel
+    viewModel: StudyViewModel,
+    settingsRepository: SettingsRepository
 ) {
     when (case) {
         is MultipleChoiceCase -> {
@@ -1367,10 +1399,30 @@ fun CaseRenderer(
             } else {
                 when (stateVal.voiceRecordingState) {
                     VoiceRecordingState.IDLE -> {
+                        val hasApiKey = remember { settingsRepository.getSettings().geminiApiKey.isNotBlank() }
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
+                            if (!hasApiKey) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 16.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(NeonOrange.copy(alpha = 0.05f))
+                                        .border(1.dp, NeonOrange.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
+                                        .padding(10.dp)
+                                ) {
+                                    Text(
+                                        text = "⚠️ Using simulated transcription. Configure your Gemini API Key in App Settings (Main Menu > Gear icon) to enable real Speech-to-Text.",
+                                        color = NeonOrange,
+                                        fontSize = 11.sp,
+                                        lineHeight = 15.sp,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
                             Text(
                                 text = "Press the microphone button and start speaking your answer.",
                                 color = TextSecondary,
@@ -4493,5 +4545,132 @@ fun ManualReviewScreen(
             textContentColor = TextSecondary,
             modifier = Modifier.border(1.dp, NeonMagenta.copy(alpha = 0.5f), RoundedCornerShape(28.dp))
         )
+    }
+}
+
+@Composable
+fun SettingsScreen(
+    viewModel: SettingsViewModel,
+    onBackClick: () -> Unit
+) {
+    val state by viewModel.state.collectAsState()
+    
+    // Reload settings when entering
+    LaunchedEffect(Unit) {
+        viewModel.loadSettings()
+    }
+
+    LaunchedEffect(state.isSaved) {
+        if (state.isSaved) {
+            viewModel.resetSavedStatus()
+            onBackClick()
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // Header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBackClick) {
+                Icon(imageVector = Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Settings",
+                style = AppTypography.titleLarge.copy(fontSize = 22.sp),
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        // Glassmorphic Settings Card
+        GlassCard(
+            modifier = Modifier.fillMaxWidth().weight(1f)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                Text(
+                    text = "Google Gemini STT Configuration",
+                    color = NeonCyan,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+
+                Text(
+                    text = "To enable high-accuracy real-time Voice-to-Text transcription on all cards, please paste your Gemini API Key below.",
+                    color = TextSecondary,
+                    fontSize = 13.sp
+                )
+
+                OutlinedTextField(
+                    value = state.geminiApiKey,
+                    onValueChange = { viewModel.updateApiKey(it) },
+                    label = { Text("Gemini API Key", color = TextSecondary) },
+                    placeholder = { Text("AIzaSy...", color = TextSecondary.copy(alpha = 0.5f)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = NeonCyan,
+                        unfocusedBorderColor = TranslucentCardBorder,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    )
+                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(NeonCyan.copy(alpha = 0.05f))
+                        .border(1.dp, NeonCyan.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
+                        .padding(12.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "💡 How to get a free API Key?",
+                            color = NeonCyan,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                        Text(
+                            text = "1. Visit Google AI Studio (aistudio.google.com)\n2. Log in with your Google account\n3. Click 'Get API Key' and copy it here.",
+                            color = TextSecondary,
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                // Save button
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Brush.horizontalGradient(colors = listOf(NeonCyan, NeonMagenta)))
+                        .clickable { viewModel.saveSettings() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Save Settings",
+                        color = DarkBgStart,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+                }
+            }
+        }
     }
 }

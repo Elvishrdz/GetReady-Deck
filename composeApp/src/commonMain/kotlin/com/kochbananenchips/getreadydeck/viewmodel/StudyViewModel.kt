@@ -1,7 +1,7 @@
 package com.kochbananenchips.getreadydeck.viewmodel
 
 import com.kochbananenchips.getreadydeck.model.*
-import com.kochbananenchips.getreadydeck.repository.CaseRepository
+import com.kochbananenchips.getreadydeck.repository.*
 import com.kochbananenchips.getreadydeck.util.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -94,9 +94,11 @@ data class StudySessionState(
 class StudyViewModel(
     private val repository: CaseRepository,
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.Main + SupervisorJob()),
+    private val settingsRepository: SettingsRepository? = null,
     private val storageDir: String = "."
 ) {
     private val recorder = AudioRecorder(storageDir)
+    private val transcriber = VoiceTranscriber()
     private val _state = MutableStateFlow(StudySessionState())
     val state: StateFlow<StudySessionState> = _state.asStateFlow()
     private var timerJob: kotlinx.coroutines.Job? = null
@@ -540,16 +542,29 @@ class StudyViewModel(
         val currentCase = _state.value.currentCase as? VoiceCase ?: return
         _state.update { it.copy(voiceRecordingState = VoiceRecordingState.TRANSCRIBING) }
         scope.launch {
-            kotlinx.coroutines.delay(1200) // 1.2s mock transcription delay
-            
-            val words = currentCase.solution.replace(Regex("[^a-zA-Z0-9\\s]"), "").split("\\s+".toRegex())
-            val keywords = words.filter { it.length > 4 }.take(10).joinToString(", ")
-            val mockTranscription = "Well, basically, I think that for this question, we should focus on: $keywords. That covers the core details of ${currentCase.question.replace("?", "")}."
-            
+            val apiKey = settingsRepository?.getSettings()?.geminiApiKey
+            val transcription = if (wavPath != null && !apiKey.isNullOrBlank()) {
+                transcriber.transcribe(wavPath, apiKey)
+            } else {
+                null
+            }
+
+            val finalTranscription = if (transcription != null && !transcription.startsWith("Error:")) {
+                transcription
+            } else {
+                if (transcription != null && transcription.startsWith("Error:")) {
+                    println("Gemini Speech-to-Text Error: $transcription")
+                }
+                // Fallback to simulated keywords
+                val words = currentCase.solution.replace(Regex("[^a-zA-Z0-9\\s]"), "").split("\\s+".toRegex())
+                val keywords = words.filter { it.length > 4 }.take(10).joinToString(", ")
+                "Well, basically, I think that for this question, we should focus on: $keywords. That covers the core details of ${currentCase.question.replace("?", "")}."
+            }
+
             _state.update {
                 it.copy(
                     voiceRecordingState = VoiceRecordingState.STOPPED,
-                    transcribedTexts = it.transcribedTexts + (currentCase.id to mockTranscription)
+                    transcribedTexts = it.transcribedTexts + (currentCase.id to finalTranscription)
                 )
             }
         }
