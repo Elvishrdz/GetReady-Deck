@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,7 +73,7 @@ fun App(storageDir: String = ".") {
     val getReadyDeckViewModel = remember { GetReadyDeckViewModel(repository) }
     val settingsViewModel = remember { SettingsViewModel(settingsRepository) }
 
-    var currentScreen by remember { mutableStateOf(Screen.MAIN_MENU) }
+    var currentScreen by rememberSaveable { mutableStateOf(Screen.MAIN_MENU) }
 
     GetReadyDeckTheme {
         Box(
@@ -2847,22 +2848,22 @@ fun SessionConfigScreen(
 ) {
     val sessionState by viewModel.state.collectAsState()
     
-    var isRandom by remember { mutableStateOf(true) }
-    var timerType by remember { mutableStateOf(TimerType.NONE) }
-    var sessionMinutes by remember { mutableStateOf(5) }
-    var cardSeconds by remember { mutableStateOf(30) }
-    var useCardCustomTimers by remember { mutableStateOf(true) }
-    var revealAnswersImmediately by remember { mutableStateOf(true) }
+    var isRandom by rememberSaveable { mutableStateOf(true) }
+    var timerType by rememberSaveable { mutableStateOf(TimerType.NONE) }
+    var sessionMinutes by rememberSaveable { mutableStateOf(5) }
+    var cardSeconds by rememberSaveable { mutableStateOf(30) }
+    var useCardCustomTimers by rememberSaveable { mutableStateOf(true) }
+    var revealAnswersImmediately by rememberSaveable { mutableStateOf(true) }
 
     // Categories filter & search & expand states
     var categoriesList by remember(sessionState.allCategories) {
         mutableStateOf(sessionState.allCategories.map { CategorySelectItem(it, isChecked = true) })
     }
-    var isListExpanded by remember { mutableStateOf(true) }
-    var searchText by remember { mutableStateOf("") }
+    var isListExpanded by rememberSaveable { mutableStateOf(true) }
+    var searchText by rememberSaveable { mutableStateOf("") }
 
-    var allowedTypes by remember {
-        mutableStateOf(setOf(GameCaseType.MULTIPLE_CHOICE, GameCaseType.FILL_IN_THE_BLANK, GameCaseType.SELF_EVALUATED, GameCaseType.VOICE))
+    var allowedTypes by rememberSaveable {
+        mutableStateOf(listOf(GameCaseType.MULTIPLE_CHOICE, GameCaseType.FILL_IN_THE_BLANK, GameCaseType.SELF_EVALUATED, GameCaseType.VOICE))
     }
 
     val maxCards = remember(categoriesList, allowedTypes, sessionState.allQuestionsInDb) {
@@ -3642,7 +3643,7 @@ fun SessionConfigScreen(
                         useCardCustomTimers = useCardCustomTimers,
                         revealAnswersImmediately = revealAnswersImmediately,
                         selectedCategories = categoriesList.filter { it.isChecked }.map { it.name },
-                        allowedTypes = allowedTypes
+                        allowedTypes = allowedTypes.toSet()
                     )
                     onStartMatchClick(config)
                 },
@@ -3723,8 +3724,8 @@ fun GetReadyDeckScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val scrollState = rememberScrollState()
-    var expandedCaseIds by remember { mutableStateOf(emptySet<String>()) }
-    var questionIdToDelete by remember { mutableStateOf<String?>(null) }
+    var expandedCaseIds by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var questionIdToDelete by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.loadCases()
