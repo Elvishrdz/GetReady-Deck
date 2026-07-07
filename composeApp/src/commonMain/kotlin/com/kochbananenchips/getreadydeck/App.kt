@@ -795,9 +795,13 @@ fun StudySessionScreen(
                     val widthPx = constraints.maxWidth.toFloat()
                     val offsetX = remember { Animatable(0f) }
                     var previousIndex by remember { mutableStateOf(currentIndex) }
+                    var isReleased by remember { mutableStateOf(false) }
+                    var releaseOffset by remember { mutableStateOf(0f) }
 
                     val triggerNext = { toRight: Boolean ->
                         coroutineScope.launch {
+                            releaseOffset = kotlin.math.abs(offsetX.value)
+                            isReleased = true
                             val targetX = if (toRight) widthPx else -widthPx
                             offsetX.animateTo(targetX, animationSpec = androidx.compose.animation.core.tween(durationMillis = 350))
                             viewModel.swipeRight()
@@ -806,6 +810,8 @@ fun StudySessionScreen(
 
                     LaunchedEffect(currentIndex) {
                         val isStep = kotlin.math.abs(currentIndex - previousIndex) == 1
+                        isReleased = false
+                        releaseOffset = 0f
                         if (currentIndex != previousIndex && isStep) {
                             if (currentIndex > previousIndex) {
                                 offsetX.snapTo(0f)
@@ -893,6 +899,13 @@ fun StudySessionScreen(
                                     currentIndex == previousIndex -> offsetX.value / 25f
                                     currentIndex > previousIndex || !isStep -> 0f
                                     else -> -widthPx / 25f
+                                }
+                                val absOffset = kotlin.math.abs(offsetX.value)
+                                alpha = if (isReleased && currentIndex == previousIndex && absOffset >= releaseOffset && widthPx > releaseOffset) {
+                                    val progress = (absOffset - releaseOffset) / (widthPx - releaseOffset)
+                                    (1f - progress).coerceIn(0f, 1f)
+                                } else {
+                                    1f
                                 }
                             }
                             .pointerInput(currentIndex) {
@@ -1001,9 +1014,13 @@ fun StudySessionScreen(
                     val widthPx = constraints.maxWidth.toFloat()
                     val offsetX = remember { Animatable(0f) }
                     var previousIndex by remember { mutableStateOf(currentIndex) }
+                    var isReleased by remember { mutableStateOf(false) }
+                    var releaseOffset by remember { mutableStateOf(0f) }
 
                     val triggerNext = { toRight: Boolean ->
                         coroutineScope.launch {
+                            releaseOffset = kotlin.math.abs(offsetX.value)
+                            isReleased = true
                             val targetX = if (toRight) widthPx else -widthPx
                             offsetX.animateTo(targetX, animationSpec = androidx.compose.animation.core.tween(durationMillis = 350))
                             viewModel.swipeRight()
@@ -1012,6 +1029,8 @@ fun StudySessionScreen(
 
                     LaunchedEffect(currentIndex) {
                         val isStep = kotlin.math.abs(currentIndex - previousIndex) == 1
+                        isReleased = false
+                        releaseOffset = 0f
                         if (currentIndex != previousIndex && isStep) {
                             if (currentIndex > previousIndex) {
                                 offsetX.snapTo(0f)
@@ -1099,6 +1118,13 @@ fun StudySessionScreen(
                                     currentIndex == previousIndex -> offsetX.value / 25f
                                     currentIndex > previousIndex || !isStep -> 0f
                                     else -> -widthPx / 25f
+                                }
+                                val absOffset = kotlin.math.abs(offsetX.value)
+                                alpha = if (isReleased && currentIndex == previousIndex && absOffset >= releaseOffset && widthPx > releaseOffset) {
+                                    val progress = (absOffset - releaseOffset) / (widthPx - releaseOffset)
+                                    (1f - progress).coerceIn(0f, 1f)
+                                } else {
+                                    1f
                                 }
                             }
                             .pointerInput(currentIndex) {
