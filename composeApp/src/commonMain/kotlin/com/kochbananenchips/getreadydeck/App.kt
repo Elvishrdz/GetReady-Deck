@@ -26,11 +26,14 @@ import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -89,7 +92,10 @@ fun App(storageDir: String = ".") {
                 when (screen) {
                     Screen.MAIN_MENU -> MainMenuScreen(
                         studyViewModel = studyViewModel,
-                        onCreateCaseClick = { currentScreen = Screen.CREATE_CASE },
+                        onCreateCaseClick = {
+                            createViewModel.resetStateForNewQuestion()
+                            currentScreen = Screen.CREATE_CASE
+                        },
                         onStartSessionClick = {
                             currentScreen = Screen.SESSION_CONFIG
                         },
@@ -119,7 +125,9 @@ fun App(storageDir: String = ".") {
                     )
                     Screen.GET_READY_DECK -> GetReadyDeckScreen(
                         viewModel = getReadyDeckViewModel,
-                        onBackClick = { currentScreen = Screen.MAIN_MENU }
+                        createCaseViewModel = createViewModel,
+                        onBackClick = { currentScreen = Screen.MAIN_MENU },
+                        onEditQuestionClick = { currentScreen = Screen.CREATE_CASE }
                     )
                     Screen.SETTINGS -> SettingsScreen(
                         viewModel = settingsViewModel,
@@ -2312,7 +2320,7 @@ fun CreateCaseScreen(
             }
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "Create New Case",
+                text = if (state.editingQuestionId != null) "Edit Question" else "Create New Case",
                 style = AppTypography.titleLarge.copy(fontSize = 22.sp),
                 fontWeight = FontWeight.Bold
             )
@@ -2326,34 +2334,89 @@ fun CreateCaseScreen(
                 .verticalScroll(scrollState),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Case Type Selection
-            Text(text = "Case Type", color = TextSecondary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            // 1. Default Representation Type Selection
+            Text(text = "Default Presentation (The default way this question is shown)", color = TextSecondary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 CaseType.values().forEach { type ->
-                    val isSelected = state.caseType == type
+                    if (type == CaseType.IMAGE_CHOICE) return@forEach
+                    val isDefault = state.defaultType == type
                     val label = when (type) {
                         CaseType.MULTIPLE_CHOICE -> "Choice"
                         CaseType.IMAGE_CHOICE -> "Image Option"
-                        CaseType.FILL_IN_THE_BLANK -> "Fill in Blank"
+                        CaseType.FILL_IN_THE_BLANK -> "Fill Blank"
                         CaseType.SELF_EVALUATED -> "Autoevaluación"
                         CaseType.VOICE -> "Voz"
                     }
-                    Box(
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .weight(1f)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(if (isSelected) NeonCyan.copy(alpha = 0.2f) else TranslucentCardBg)
-                            .border(1.5.dp, if (isSelected) NeonCyan else TranslucentCardBorder, RoundedCornerShape(12.dp))
-                            .clickable { viewModel.updateCaseType(type) }
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
+                            .background(if (isDefault) NeonCyan.copy(alpha = 0.2f) else TranslucentCardBg)
+                            .border(1.5.dp, if (isDefault) NeonCyan else TranslucentCardBorder, RoundedCornerShape(12.dp))
+                            .clickable { viewModel.updateDefaultType(type) }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
+                        RadioButton(
+                            selected = isDefault,
+                            onClick = { viewModel.updateDefaultType(type) },
+                            colors = RadioButtonDefaults.colors(
+                                selectedColor = NeonCyan,
+                                unselectedColor = TextSecondary
+                            ),
+                            modifier = Modifier.scale(0.8f).padding(end = 4.dp)
+                        )
                         Text(
                             text = label,
-                            color = if (isSelected) TextPrimary else TextSecondary,
+                            color = if (isDefault) TextPrimary else TextSecondary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+
+            // 2. Configure Formats Selection (Tabs)
+            Text(text = "Configure & Enable Variants (Check to enable, Click to edit fields)", color = TextSecondary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CaseType.values().forEach { type ->
+                    if (type == CaseType.IMAGE_CHOICE) return@forEach
+                    val isSelected = state.activeTab == type
+                    val isEnabled = state.enabledVariants.contains(type)
+                    val isDefault = state.defaultType == type
+                    val label = when (type) {
+                        CaseType.MULTIPLE_CHOICE -> "Choice"
+                        CaseType.IMAGE_CHOICE -> "Image Option"
+                        CaseType.FILL_IN_THE_BLANK -> "Fill Blank"
+                        CaseType.SELF_EVALUATED -> "Autoevaluación"
+                        CaseType.VOICE -> "Voz"
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isSelected) NeonCyan.copy(alpha = 0.2f) else TranslucentCardBg)
+                            .border(1.5.dp, if (isSelected) NeonCyan else if (isEnabled) NeonMagenta else TranslucentCardBorder, RoundedCornerShape(12.dp))
+                            .clickable { viewModel.updateCaseType(type) }
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Checkbox(
+                            checked = isEnabled,
+                            onCheckedChange = { viewModel.toggleVariantEnabled(type) },
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = NeonMagenta,
+                                uncheckedColor = TextSecondary
+                            ),
+                            modifier = Modifier.scale(0.8f).padding(end = 4.dp)
+                        )
+                        Text(
+                            text = label + (if (isDefault) " (Default)" else ""),
+                            color = if (isSelected) TextPrimary else if (isEnabled) NeonMagenta else TextSecondary,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp
                         )
@@ -2797,16 +2860,18 @@ fun SessionConfigScreen(
         mutableStateOf(setOf(GameCaseType.MULTIPLE_CHOICE, GameCaseType.FILL_IN_THE_BLANK, GameCaseType.SELF_EVALUATED, GameCaseType.VOICE))
     }
 
-    val maxCards = remember(categoriesList, allowedTypes, sessionState.allCasesInDb) {
+    val maxCards = remember(categoriesList, allowedTypes, sessionState.allQuestionsInDb) {
         val selectedCategories = categoriesList.filter { it.isChecked }.map { it.name }.toSet()
-        sessionState.allCasesInDb.count { case ->
-            case.category in selectedCategories && when (case) {
-                is MultipleChoiceCase -> allowedTypes.contains(GameCaseType.MULTIPLE_CHOICE)
-                is ImageChoiceCase -> allowedTypes.contains(GameCaseType.MULTIPLE_CHOICE)
-                is FillInTheBlankCase -> allowedTypes.contains(GameCaseType.FILL_IN_THE_BLANK)
-                is SelfEvaluatedCase -> allowedTypes.contains(GameCaseType.SELF_EVALUATED)
-                is VoiceCase -> allowedTypes.contains(GameCaseType.VOICE)
-                else -> false
+        sessionState.allQuestionsInDb.count { question ->
+            question.category in selectedCategories && question.variants.keys.any { typeStr ->
+                val gameCaseType = when (typeStr) {
+                    "multiple_choice", "image_choice" -> GameCaseType.MULTIPLE_CHOICE
+                    "fill_in_the_blank" -> GameCaseType.FILL_IN_THE_BLANK
+                    "self_evaluated" -> GameCaseType.SELF_EVALUATED
+                    "voice" -> GameCaseType.VOICE
+                    else -> null
+                }
+                gameCaseType != null && allowedTypes.contains(gameCaseType)
             }
         }
     }
@@ -3213,15 +3278,17 @@ fun SessionConfigScreen(
                                                         )
                                                     )
                                                     Spacer(modifier = Modifier.width(8.dp))
-                                                    val matchingCountForCategory = remember(allowedTypes, sessionState.allCasesInDb) {
-                                                        sessionState.allCasesInDb.count { case ->
-                                                            case.category == item.name && when (case) {
-                                                                is MultipleChoiceCase -> allowedTypes.contains(GameCaseType.MULTIPLE_CHOICE)
-                                                                is ImageChoiceCase -> allowedTypes.contains(GameCaseType.MULTIPLE_CHOICE)
-                                                                is FillInTheBlankCase -> allowedTypes.contains(GameCaseType.FILL_IN_THE_BLANK)
-                                                                is SelfEvaluatedCase -> allowedTypes.contains(GameCaseType.SELF_EVALUATED)
-                                                                is VoiceCase -> allowedTypes.contains(GameCaseType.VOICE)
-                                                                else -> false
+                                                    val matchingCountForCategory = remember(allowedTypes, sessionState.allQuestionsInDb) {
+                                                        sessionState.allQuestionsInDb.count { question ->
+                                                            question.category == item.name && question.variants.keys.any { typeStr ->
+                                                                val gameCaseType = when (typeStr) {
+                                                                    "multiple_choice", "image_choice" -> GameCaseType.MULTIPLE_CHOICE
+                                                                    "fill_in_the_blank" -> GameCaseType.FILL_IN_THE_BLANK
+                                                                    "self_evaluated" -> GameCaseType.SELF_EVALUATED
+                                                                    "voice" -> GameCaseType.VOICE
+                                                                    else -> null
+                                                                }
+                                                                gameCaseType != null && allowedTypes.contains(gameCaseType)
                                                             }
                                                         }
                                                     }
@@ -3644,21 +3711,25 @@ fun FlowRow(
 @Composable
 fun GetReadyDeckScreen(
     viewModel: GetReadyDeckViewModel,
-    onBackClick: () -> Unit
+    createCaseViewModel: CreateCaseViewModel,
+    onBackClick: () -> Unit,
+    onEditQuestionClick: () -> Unit
 ) {
     val state by viewModel.state.collectAsState()
     val scrollState = rememberScrollState()
     var expandedCaseIds by remember { mutableStateOf(emptySet<String>()) }
+    var questionIdToDelete by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.loadCases()
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp)
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp)
+        ) {
         // Header
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -3835,7 +3906,7 @@ fun GetReadyDeckScreen(
                     .verticalScroll(scrollState),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                if (state.filteredCases.isEmpty()) {
+                if (state.filteredQuestions.isEmpty()) {
                     Box(
                         modifier = Modifier.fillMaxSize().padding(32.dp),
                         contentAlignment = Alignment.Center
@@ -3848,8 +3919,8 @@ fun GetReadyDeckScreen(
                         )
                     }
                 } else if (state.groupByCategories) {
-                    val grouped = state.filteredCases.groupBy { it.category }
-                    grouped.forEach { (category, casesInCategory) ->
+                    val grouped = state.filteredQuestions.groupBy { it.category }
+                    grouped.forEach { (category, questionsInCategory) ->
                         Text(
                             text = category,
                             color = NeonMagenta,
@@ -3857,33 +3928,63 @@ fun GetReadyDeckScreen(
                             fontWeight = FontWeight.Black,
                             modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)
                         )
-                        casesInCategory.forEach { case ->
-                            val isExpanded = expandedCaseIds.contains(case.id)
+                        questionsInCategory.forEach { question ->
+                            val isExpanded = expandedCaseIds.contains(question.id)
+                            val activePreviewType = state.selectedCaseType?.name?.lowercase()
+                                ?: state.questionPreviewTypes[question.id]
+                                ?: question.defaultType
+
                             GetReadyDeckCaseItem(
-                                case = case,
+                                question = question,
+                                activePreviewType = activePreviewType,
                                 isExpanded = isExpanded,
                                 onToggleExpand = {
                                     expandedCaseIds = if (isExpanded) {
-                                        expandedCaseIds - case.id
+                                        expandedCaseIds - question.id
                                     } else {
-                                        expandedCaseIds + case.id
+                                        expandedCaseIds + question.id
                                     }
+                                },
+                                onPreviewTypeSelected = { newType ->
+                                    viewModel.selectPreviewType(question.id, newType)
+                                },
+                                onEditClick = {
+                                    createCaseViewModel.loadQuestionForEditing(question)
+                                    onEditQuestionClick()
+                                },
+                                onDeleteClick = {
+                                    questionIdToDelete = question.id
                                 }
                             )
                         }
                     }
                 } else {
-                    state.filteredCases.forEach { case ->
-                        val isExpanded = expandedCaseIds.contains(case.id)
+                    state.filteredQuestions.forEach { question ->
+                        val isExpanded = expandedCaseIds.contains(question.id)
+                        val activePreviewType = state.selectedCaseType?.name?.lowercase()
+                            ?: state.questionPreviewTypes[question.id]
+                            ?: question.defaultType
+
                         GetReadyDeckCaseItem(
-                            case = case,
+                            question = question,
+                            activePreviewType = activePreviewType,
                             isExpanded = isExpanded,
                             onToggleExpand = {
                                 expandedCaseIds = if (isExpanded) {
-                                    expandedCaseIds - case.id
+                                    expandedCaseIds - question.id
                                 } else {
-                                    expandedCaseIds + case.id
+                                    expandedCaseIds + question.id
                                 }
+                            },
+                            onPreviewTypeSelected = { newType ->
+                                viewModel.selectPreviewType(question.id, newType)
+                            },
+                            onEditClick = {
+                                createCaseViewModel.loadQuestionForEditing(question)
+                                onEditQuestionClick()
+                            },
+                            onDeleteClick = {
+                                questionIdToDelete = question.id
                             }
                         )
                     }
@@ -3895,14 +3996,94 @@ fun GetReadyDeckScreen(
             }
         }
     }
+
+    // Overlay delete confirmation dialog
+    questionIdToDelete?.let { qId ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.6f))
+                .clickable(enabled = true) { /* consume clicks */ }
+                .padding(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            GlassCard(
+                modifier = Modifier.width(320.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Text(
+                        text = "Confirm Deletion",
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp
+                    )
+                    Text(
+                        text = "Are you sure you want to delete this question? This action cannot be undone.",
+                        color = TextSecondary,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        // Cancel
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(TranslucentCardBg)
+                                .border(1.dp, TranslucentCardBorder, RoundedCornerShape(8.dp))
+                                .clickable { questionIdToDelete = null }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(text = "Cancel", color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                        }
+                        // Delete
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(IncorrectRed.copy(alpha = 0.2f))
+                                .border(1.dp, IncorrectRed, RoundedCornerShape(8.dp))
+                                .clickable {
+                                    viewModel.deleteQuestion(qId)
+                                    questionIdToDelete = null
+                                }
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(text = "Delete", color = IncorrectRed, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    }
 }
 
 @Composable
 fun GetReadyDeckCaseItem(
-    case: Case,
+    question: UniversalQuestion,
+    activePreviewType: String,
     isExpanded: Boolean,
-    onToggleExpand: () -> Unit
+    onToggleExpand: () -> Unit,
+    onPreviewTypeSelected: (String) -> Unit,
+    onEditClick: () -> Unit,
+    onDeleteClick: () -> Unit
 ) {
+    val case = question.variants[activePreviewType]
+        ?: question.variants[question.defaultType]
+        ?: question.variants.values.first()
+
+    var dropdownExpanded by remember { mutableStateOf(false) }
+
     GlassCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -3933,6 +4114,7 @@ fun GetReadyDeckCaseItem(
                                 "image_choice" -> "Image"
                                 "fill_in_the_blank" -> "Fill Blank"
                                 "self_evaluated" -> "Autoevaluación"
+                                "voice" -> "Voz"
                                 else -> "Unknown"
                             },
                             color = NeonCyan,
@@ -3956,11 +4138,120 @@ fun GetReadyDeckCaseItem(
                         )
                     }
                 }
-                Icon(
-                    imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                    contentDescription = if (isExpanded) "Collapse" else "Expand",
-                    tint = TextSecondary
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    IconButton(
+                        onClick = onEditClick,
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Edit Question",
+                            tint = NeonCyan,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onDeleteClick,
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = "Delete Question",
+                            tint = IncorrectRed,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Icon(
+                        imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        contentDescription = if (isExpanded) "Collapse" else "Expand",
+                        tint = TextSecondary
+                    )
+                }
+            }
+
+            if (question.variants.size > 1) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Visualizar como:",
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    
+                    Box {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(TranslucentCardBg)
+                                .border(1.dp, TranslucentCardBorder, RoundedCornerShape(8.dp))
+                                .clickable { dropdownExpanded = true }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = when (activePreviewType) {
+                                        "multiple_choice" -> "Choice"
+                                        "fill_in_the_blank" -> "Fill Blank"
+                                        "self_evaluated" -> "Autoevaluación"
+                                        "voice" -> "Voz"
+                                        else -> activePreviewType
+                                    },
+                                    color = NeonCyan,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                    contentDescription = "Select view option",
+                                    tint = NeonCyan,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                        
+                        DropdownMenu(
+                            expanded = dropdownExpanded,
+                            onDismissRequest = { dropdownExpanded = false },
+                            modifier = Modifier
+                                .background(DarkBgStart.copy(alpha = 0.95f))
+                                .border(1.dp, TranslucentCardBorder, RoundedCornerShape(8.dp))
+                        ) {
+                            question.variants.keys.forEach { typeStr ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = when (typeStr) {
+                                                "multiple_choice" -> "Choice"
+                                                "fill_in_the_blank" -> "Fill Blank"
+                                                "self_evaluated" -> "Autoevaluación"
+                                                "voice" -> "Voz"
+                                                else -> typeStr
+                                            },
+                                            color = if (typeStr == activePreviewType) NeonCyan else TextPrimary,
+                                            fontWeight = if (typeStr == activePreviewType) FontWeight.Bold else FontWeight.Normal,
+                                            fontSize = 13.sp
+                                        )
+                                    },
+                                    onClick = {
+                                        onPreviewTypeSelected(typeStr)
+                                        dropdownExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(12.dp))

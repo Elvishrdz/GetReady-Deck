@@ -109,3 +109,11 @@ data class VoiceCase(
     override val timerSeconds: Int? = null,
     override val category: String = "Unassigned"
 ) : Case
+
+@Serializable
+data class UniversalQuestion(
+    val id: String,
+    val category: String = "Unassigned",
+    val defaultType: String,
+    val variants: Map<String, Case>
+)

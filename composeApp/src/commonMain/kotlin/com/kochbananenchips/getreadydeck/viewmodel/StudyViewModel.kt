@@ -64,7 +64,7 @@ data class StudySessionState(
     val selfEvaluationReviews: Map<String, List<Boolean?>> = emptyMap(),
     val isManualReviewing: Boolean = false,
     val manualReviewIndex: Int = 0,
-    val allCasesInDb: List<Case> = emptyList(),
+    val allQuestionsInDb: List<UniversalQuestion> = emptyList(),
     val confirmedEvaluations: Set<String> = emptySet(),
     val voiceRecordingState: VoiceRecordingState = VoiceRecordingState.IDLE,
     val voiceRecordingDuration: Int = 0,
@@ -142,39 +142,45 @@ class StudyViewModel(
         timerJob?.cancel()
         _state.update { it.copy(isLoading = true, isSessionFinished = false, config = config, isTimeUp = false) }
         scope.launch {
-            val allCases = repository.getCases()
-            val uniqueCats = allCases.map { it.category }.distinct().filter { it.isNotBlank() }
-            val counts = allCases.groupBy { it.category }.mapValues { it.value.size }
-            val totalInDb = allCases.size
+            val allQuestions: List<UniversalQuestion> = repository.getQuestions()
+            val uniqueCats = allQuestions.map { it.category }.distinct().filter { it.isNotBlank() }
+            val counts = allQuestions.groupBy { it.category }.mapValues { it.value.size }
+            val totalInDb = allQuestions.size
 
             val categoriesOrderMap = config.selectedCategories?.withIndex()?.associate { it.value to it.index }
-            val sortedPool = if (categoriesOrderMap != null) {
-                allCases.filter { it.category in categoriesOrderMap.keys }
+            val sortedPool: List<UniversalQuestion> = if (categoriesOrderMap != null) {
+                allQuestions.filter { it.category in categoriesOrderMap.keys }
                     .sortedWith(compareBy { categoriesOrderMap[it.category] ?: Int.MAX_VALUE })
             } else {
-                allCases
+                allQuestions
             }
 
-            val typeFilteredPool = sortedPool.filter { case ->
-                when (case) {
-                    is MultipleChoiceCase -> config.allowedTypes.contains(GameCaseType.MULTIPLE_CHOICE)
-                    is ImageChoiceCase -> config.allowedTypes.contains(GameCaseType.MULTIPLE_CHOICE)
-                    is FillInTheBlankCase -> config.allowedTypes.contains(GameCaseType.FILL_IN_THE_BLANK)
-                    is SelfEvaluatedCase -> config.allowedTypes.contains(GameCaseType.SELF_EVALUATED)
-                    is VoiceCase -> config.allowedTypes.contains(GameCaseType.VOICE)
-                    else -> false
+            val selectedVariants: List<Case> = sortedPool.mapNotNull { question: UniversalQuestion ->
+                val matchingVariants = mutableListOf<Case>()
+                for (entry in question.variants.entries) {
+                    val gameCaseType = when (entry.key) {
+                        "multiple_choice", "image_choice" -> GameCaseType.MULTIPLE_CHOICE
+                        "fill_in_the_blank" -> GameCaseType.FILL_IN_THE_BLANK
+                        "self_evaluated" -> GameCaseType.SELF_EVALUATED
+                        "voice" -> GameCaseType.VOICE
+                        else -> null
+                    }
+                    if (gameCaseType != null && config.allowedTypes.contains(gameCaseType)) {
+                        matchingVariants.add(entry.value)
+                    }
                 }
+                matchingVariants.randomOrNull()
             }
 
-            val limit = config.cardCount.coerceAtLeast(1).coerceAtMost(typeFilteredPool.size)
-            val limitCases = if (config.isRandom) {
-                typeFilteredPool.withIndex()
+            val limit = config.cardCount.coerceAtLeast(1).coerceAtMost(selectedVariants.size)
+            val limitCases: List<Case> = if (config.isRandom) {
+                selectedVariants.withIndex()
                     .shuffled()
                     .take(limit)
                     .sortedBy { it.index }
                     .map { it.value }
             } else {
-                typeFilteredPool.take(limit)
+                selectedVariants.take(limit)
             }
 
             val cardDuration = getCardDuration(limitCases.firstOrNull(), config)
@@ -194,7 +200,7 @@ class StudyViewModel(
                     allCategories = uniqueCats,
                     totalCasesInDb = totalInDb,
                     categoryCounts = counts,
-                    allCasesInDb = allCases,
+                    allQuestionsInDb = allQuestions,
                     confirmedEvaluations = emptySet(),
                     isLoading = false
                 )

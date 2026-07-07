@@ -8,6 +8,7 @@ import com.kochbananenchips.getreadydeck.model.ImageChoiceCase
 import com.kochbananenchips.getreadydeck.model.ImageOption
 import com.kochbananenchips.getreadydeck.model.SelfEvaluatedCase
 import com.kochbananenchips.getreadydeck.model.VoiceCase
+import com.kochbananenchips.getreadydeck.model.UniversalQuestion
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.builtins.ListSerializer
 import okio.FileSystem
@@ -16,8 +17,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 interface CaseRepository {
-    suspend fun getCases(): List<Case>
-    suspend fun saveCase(case: Case)
+    suspend fun getQuestions(): List<UniversalQuestion>
+    suspend fun saveQuestion(question: UniversalQuestion)
+    suspend fun deleteQuestion(id: String)
 }
 
 class FileCaseRepository(
@@ -482,56 +484,154 @@ class FileCaseRepository(
         }
     }
 
-    override suspend fun getCases(): List<Case> = mutex.withLock {
-        if (!fileSystem.exists(filePath)) {
-            val jsonStr = json.encodeToString(ListSerializer(CaseSerializer), defaultCases)
+    private fun saveQuestionsInternal(questions: List<UniversalQuestion>) {
+        try {
+            val jsonStr = json.encodeToString(ListSerializer(UniversalQuestion.serializer()), questions)
             fileSystem.write(filePath) {
                 writeUtf8(jsonStr)
             }
-            return defaultCases
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    override suspend fun getQuestions(): List<UniversalQuestion> = mutex.withLock {
+        if (!fileSystem.exists(filePath)) {
+            val questions = defaultCases.map { case ->
+                UniversalQuestion(
+                    id = case.id,
+                    category = case.category,
+                    defaultType = case.type,
+                    variants = mapOf(case.type to case)
+                )
+            }
+            saveQuestionsInternal(questions)
+            return@withLock questions
         }
 
         return try {
             val jsonStr = fileSystem.read(filePath) {
                 readUtf8()
             }
-            val loaded = json.decodeFromString(ListSerializer(CaseSerializer), jsonStr)
-            val missingDefaults = defaultCases.filter { def -> loaded.none { it.id == def.id } }
+            val loaded = try {
+                json.decodeFromString(ListSerializer(UniversalQuestion.serializer()), jsonStr)
+            } catch (e: Exception) {
+                val legacyCases = json.decodeFromString(ListSerializer(CaseSerializer), jsonStr)
+                val migrated = legacyCases.map { case ->
+                    UniversalQuestion(
+                        id = case.id,
+                        category = case.category,
+                        defaultType = case.type,
+                        variants = mapOf(case.type to case)
+                    )
+                }
+                saveQuestionsInternal(migrated)
+                migrated
+            }
+
+            val defaultQuestions = defaultCases.map { case ->
+                UniversalQuestion(
+                    id = case.id,
+                    category = case.category,
+                    defaultType = case.type,
+                    variants = mapOf(case.type to case)
+                )
+            }
+            val missingDefaults = defaultQuestions.filter { def -> loaded.none { it.id == def.id } }
             if (missingDefaults.isNotEmpty()) {
                 val merged = loaded + missingDefaults
-                val updatedJsonStr = json.encodeToString(ListSerializer(CaseSerializer), merged)
-                fileSystem.write(filePath) {
-                    writeUtf8(updatedJsonStr)
-                }
+                saveQuestionsInternal(merged)
                 merged
             } else {
                 loaded
             }
         } catch (e: Exception) {
             e.printStackTrace()
-            defaultCases
+            defaultCases.map { case ->
+                UniversalQuestion(
+                    id = case.id,
+                    category = case.category,
+                    defaultType = case.type,
+                    variants = mapOf(case.type to case)
+                )
+            }
         }
     }
 
-    override suspend fun saveCase(case: Case): Unit = mutex.withLock {
+    override suspend fun saveQuestion(question: UniversalQuestion): Unit = mutex.withLock {
         val current = try {
             if (fileSystem.exists(filePath)) {
                 val jsonStr = fileSystem.read(filePath) {
                     readUtf8()
                 }
-                json.decodeFromString(ListSerializer(CaseSerializer), jsonStr).toMutableList()
+                try {
+                    json.decodeFromString(ListSerializer(UniversalQuestion.serializer()), jsonStr).toMutableList()
+                } catch (e: Exception) {
+                    val legacyCases = json.decodeFromString(ListSerializer(CaseSerializer), jsonStr)
+                    legacyCases.map { case ->
+                        UniversalQuestion(
+                            id = case.id,
+                            category = case.category,
+                            defaultType = case.type,
+                            variants = mapOf(case.type to case)
+                        )
+                    }.toMutableList()
+                }
             } else {
-                defaultCases.toMutableList()
+                defaultCases.map { case ->
+                    UniversalQuestion(
+                        id = case.id,
+                        category = case.category,
+                        defaultType = case.type,
+                        variants = mapOf(case.type to case)
+                    )
+                }.toMutableList()
             }
         } catch (e: Exception) {
             e.printStackTrace()
-            defaultCases.toMutableList()
+            mutableListOf()
         }
 
-        current.add(case)
-        val jsonStr = json.encodeToString(ListSerializer(CaseSerializer), current)
-        fileSystem.write(filePath) {
-            writeUtf8(jsonStr)
+        current.removeAll { it.id == question.id }
+        current.add(question)
+        saveQuestionsInternal(current)
+    }
+
+    override suspend fun deleteQuestion(id: String): Unit = mutex.withLock {
+        val current = try {
+            if (fileSystem.exists(filePath)) {
+                val jsonStr = fileSystem.read(filePath) {
+                    readUtf8()
+                }
+                try {
+                    json.decodeFromString(ListSerializer(UniversalQuestion.serializer()), jsonStr).toMutableList()
+                } catch (e: Exception) {
+                    val legacyCases = json.decodeFromString(ListSerializer(CaseSerializer), jsonStr)
+                    legacyCases.map { case ->
+                        UniversalQuestion(
+                            id = case.id,
+                            category = case.category,
+                            defaultType = case.type,
+                            variants = mapOf(case.type to case)
+                        )
+                    }.toMutableList()
+                }
+            } else {
+                defaultCases.map { case ->
+                    UniversalQuestion(
+                        id = case.id,
+                        category = case.category,
+                        defaultType = case.type,
+                        variants = mapOf(case.type to case)
+                    )
+                }.toMutableList()
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            mutableListOf()
         }
+
+        current.removeAll { it.id == id }
+        saveQuestionsInternal(current)
     }
 }

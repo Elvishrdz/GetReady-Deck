@@ -17,30 +17,48 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class GetReadyDeckFakeCaseRepository : CaseRepository {
-    private val cases = mutableListOf<Case>(
-        MultipleChoiceCase(
-            id = "mc1",
-            question = "Question 1",
-            options = listOf("Opt 1", "Opt 2"),
-            correctIndices = listOf(0),
-            explanation = "Explanation 1",
-            timerSeconds = null,
-            category = "CategoryA"
+    private val questions = mutableListOf<UniversalQuestion>(
+        UniversalQuestion(
+            id = "q1",
+            category = "CategoryA",
+            defaultType = "multiple_choice",
+            variants = mapOf(
+                "multiple_choice" to MultipleChoiceCase(
+                    id = "mc1",
+                    question = "Question 1",
+                    options = listOf("Opt 1", "Opt 2"),
+                    correctIndices = listOf(0),
+                    explanation = "Explanation 1",
+                    timerSeconds = null,
+                    category = "CategoryA"
+                )
+            )
         ),
-        FillInTheBlankCase(
-            id = "fitb1",
-            textWithBlanks = "Kotlin is [blank]",
-            options = listOf("cool", "bad"),
-            correctAnswers = listOf("cool"),
-            explanation = "Explanation 2",
-            timerSeconds = 15,
-            category = "CategoryB"
+        UniversalQuestion(
+            id = "q2",
+            category = "CategoryB",
+            defaultType = "fill_in_the_blank",
+            variants = mapOf(
+                "fill_in_the_blank" to FillInTheBlankCase(
+                    id = "fitb1",
+                    textWithBlanks = "Kotlin is [blank]",
+                    options = listOf("cool", "bad"),
+                    correctAnswers = listOf("cool"),
+                    explanation = "Explanation 2",
+                    timerSeconds = 15,
+                    category = "CategoryB"
+                )
+            )
         )
     )
 
-    override suspend fun getCases(): List<Case> = cases
-    override suspend fun saveCase(case: Case) {
-        cases.add(case)
+    override suspend fun getQuestions(): List<UniversalQuestion> = questions
+    override suspend fun saveQuestion(question: UniversalQuestion) {
+        questions.removeAll { it.id == question.id }
+        questions.add(question)
+    }
+    override suspend fun deleteQuestion(id: String) {
+        questions.removeAll { it.id == id }
     }
 }
 
@@ -70,7 +88,7 @@ class GetReadyDeckViewModelTest {
 
         val state = viewModel.state.value
         assertFalse(state.isLoading)
-        assertEquals(2, state.cases.size)
+        assertEquals(2, state.questions.size)
         assertEquals(2, state.categories.size)
         assertTrue(state.categories.contains("CategoryA"))
         assertTrue(state.categories.contains("CategoryB"))
@@ -82,22 +100,22 @@ class GetReadyDeckViewModelTest {
 
         // Initially selectedCategory is null (All)
         assertEquals(null, viewModel.state.value.selectedCategory)
-        assertEquals(2, viewModel.state.value.filteredCases.size)
+        assertEquals(2, viewModel.state.value.filteredQuestions.size)
 
         // Select CategoryA
         viewModel.selectCategory("CategoryA")
         assertEquals("CategoryA", viewModel.state.value.selectedCategory)
-        assertEquals(1, viewModel.state.value.filteredCases.size)
-        assertEquals("mc1", viewModel.state.value.filteredCases.first().id)
+        assertEquals(1, viewModel.state.value.filteredQuestions.size)
+        assertEquals("q1", viewModel.state.value.filteredQuestions.first().id)
 
         // Select CategoryB
         viewModel.selectCategory("CategoryB")
-        assertEquals(1, viewModel.state.value.filteredCases.size)
-        assertEquals("fitb1", viewModel.state.value.filteredCases.first().id)
+        assertEquals(1, viewModel.state.value.filteredQuestions.size)
+        assertEquals("q2", viewModel.state.value.filteredQuestions.first().id)
 
         // Clear filter
         viewModel.selectCategory(null)
-        assertEquals(2, viewModel.state.value.filteredCases.size)
+        assertEquals(2, viewModel.state.value.filteredQuestions.size)
     }
 
     @Test

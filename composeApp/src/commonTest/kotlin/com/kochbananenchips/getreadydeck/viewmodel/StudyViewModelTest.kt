@@ -16,36 +16,61 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class FakeCaseRepository : CaseRepository {
-    private val cases = mutableListOf<Case>(
-        MultipleChoiceCase(
+    private val questions = mutableListOf<UniversalQuestion>(
+        UniversalQuestion(
             id = "mc1",
-            question = "Question 1",
-            options = listOf("Opt 1", "Opt 2"),
-            correctIndices = listOf(0),
-            explanation = "Explanation 1",
-            timerSeconds = null
+            category = "Unassigned",
+            defaultType = "multiple_choice",
+            variants = mapOf(
+                "multiple_choice" to MultipleChoiceCase(
+                    id = "mc1",
+                    question = "Question 1",
+                    options = listOf("Opt 1", "Opt 2"),
+                    correctIndices = listOf(0),
+                    explanation = "Explanation 1",
+                    timerSeconds = null
+                )
+            )
         ),
-        FillInTheBlankCase(
+        UniversalQuestion(
             id = "fitb1",
-            textWithBlanks = "Kotlin is [blank]",
-            options = listOf("cool", "bad"),
-            correctAnswers = listOf("cool"),
-            explanation = "Explanation 2",
-            timerSeconds = 15
+            category = "Unassigned",
+            defaultType = "fill_in_the_blank",
+            variants = mapOf(
+                "fill_in_the_blank" to FillInTheBlankCase(
+                    id = "fitb1",
+                    textWithBlanks = "Kotlin is [blank]",
+                    options = listOf("cool", "bad"),
+                    correctAnswers = listOf("cool"),
+                    explanation = "Explanation 2",
+                    timerSeconds = 15
+                )
+            )
         ),
-        SelfEvaluatedCase(
+        UniversalQuestion(
             id = "se1",
-            question = "Question 3",
-            expectedAnswersCount = 2,
-            solutions = listOf("Sol 1", "Sol 2"),
-            explanation = "Explanation 3",
-            category = "Unassigned"
+            category = "Unassigned",
+            defaultType = "self_evaluated",
+            variants = mapOf(
+                "self_evaluated" to SelfEvaluatedCase(
+                    id = "se1",
+                    question = "Question 3",
+                    expectedAnswersCount = 2,
+                    solutions = listOf("Sol 1", "Sol 2"),
+                    explanation = "Explanation 3",
+                    category = "Unassigned"
+                )
+            )
         )
     )
 
-    override suspend fun getCases(): List<Case> = cases
-    override suspend fun saveCase(case: Case) {
-        cases.add(case)
+    override suspend fun getQuestions(): List<UniversalQuestion> = questions
+    override suspend fun saveQuestion(question: UniversalQuestion) {
+        questions.removeAll { it.id == question.id }
+        questions.add(question)
+    }
+    override suspend fun deleteQuestion(id: String) {
+        questions.removeAll { it.id == id }
     }
 }
 
