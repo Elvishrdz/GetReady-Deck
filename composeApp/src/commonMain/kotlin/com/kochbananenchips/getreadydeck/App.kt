@@ -84,7 +84,7 @@ fun App(storageDir: String = ".") {
         ) {
             AnimatedContent(
                 targetState = currentScreen,
-                modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+                modifier = Modifier.fillMaxSize(),
                 transitionSpec = {
                     fadeIn() togetherWith fadeOut()
                 }
@@ -231,10 +231,205 @@ fun MainMenuScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         MainMenuShaderBackground()
 
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            // App Title / Logo Area
+            Box(
+                modifier = Modifier
+                    .size(100.dp)
+                    .clip(CircleShape)
+                    .background(Brush.radialGradient(colors = listOf(NeonCyan.copy(alpha = 0.2f), Color.Transparent)))
+                    .border(2.dp, Brush.linearGradient(colors = listOf(NeonCyan, NeonMagenta)), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "G",
+                    color = TextPrimary,
+                    fontSize = 48.sp,
+                    fontWeight = FontWeight.Black
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(
+                text = "GetReadyDeck",
+                style = AppTypography.titleLarge.copy(fontSize = 32.sp),
+                fontWeight = FontWeight.Black,
+                textAlign = TextAlign.Center
+            )
+
+            Text(
+                text = "Interactive Gamified Prep Cards",
+                style = AppTypography.bodyMedium,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(48.dp))
+
+            // Main Action Buttons
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // Start Round
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(160.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(TranslucentCardBg)
+                        .border(2.dp, Brush.linearGradient(colors = listOf(NeonCyan, NeonBlue)), RoundedCornerShape(24.dp))
+                        .clickable(onClick = onStartSessionClick)
+                        .padding(16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = "Start Round",
+                            tint = NeonCyan,
+                            modifier = Modifier.size(48.dp)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "Start Round",
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp
+                        )
+                    }
+                }
+
+                // Create Case
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(160.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(TranslucentCardBg)
+                        .border(2.dp, Brush.linearGradient(colors = listOf(NeonMagenta, NeonBlue)), RoundedCornerShape(24.dp))
+                        .clickable(onClick = onCreateCaseClick)
+                        .padding(16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Create Case",
+                            tint = NeonMagenta,
+                            modifier = Modifier.size(48.dp)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = "Create Case",
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // GetReadyDeck / View Questions Button
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(80.dp)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(TranslucentCardBg)
+                    .border(2.dp, Brush.linearGradient(colors = listOf(NeonCyan, NeonMagenta)), RoundedCornerShape(24.dp))
+                    .clickable(onClick = onGetReadyDeckClick)
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.List,
+                        contentDescription = "GetReadyDeck",
+                        tint = NeonCyan,
+                        modifier = Modifier.size(32.dp)
+                    )
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Text(
+                        text = "GetReadyDeck Library",
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(32.dp))
+
+            // Quick Stats Card
+            GlassCard(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "Session Stats",
+                        color = NeonCyan,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceAround
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "${sessionState.cases.size}",
+                                color = TextPrimary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 24.sp
+                            )
+                            Text(
+                                text = "Total cases",
+                                color = TextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = "${if (sessionState.cases.isEmpty()) 0 else (sessionState.score)}",
+                                color = CorrectGreen,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 24.sp
+                            )
+                            Text(
+                                text = "Last score",
+                                color = TextSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         IconButton(
             onClick = onSettingsClick,
             modifier = Modifier
                 .align(Alignment.TopEnd)
+                .safeDrawingPadding()
                 .padding(16.dp)
         ) {
             Icon(
@@ -243,199 +438,6 @@ fun MainMenuScreen(
                 tint = TextPrimary
             )
         }
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-        // App Title / Logo Area
-        Box(
-            modifier = Modifier
-                .size(100.dp)
-                .clip(CircleShape)
-                .background(Brush.radialGradient(colors = listOf(NeonCyan.copy(alpha = 0.2f), Color.Transparent)))
-                .border(2.dp, Brush.linearGradient(colors = listOf(NeonCyan, NeonMagenta)), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "G",
-                color = TextPrimary,
-                fontSize = 48.sp,
-                fontWeight = FontWeight.Black
-            )
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Text(
-            text = "GetReadyDeck",
-            style = AppTypography.titleLarge.copy(fontSize = 32.sp),
-            fontWeight = FontWeight.Black,
-            textAlign = TextAlign.Center
-        )
-
-        Text(
-            text = "Interactive Gamified Prep Cards",
-            style = AppTypography.bodyMedium,
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(modifier = Modifier.height(48.dp))
-
-        // Main Action Buttons
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            // Start Round
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(160.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(TranslucentCardBg)
-                    .border(2.dp, Brush.linearGradient(colors = listOf(NeonCyan, NeonBlue)), RoundedCornerShape(24.dp))
-                    .clickable(onClick = onStartSessionClick)
-                    .padding(16.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = "Start Round",
-                        tint = NeonCyan,
-                        modifier = Modifier.size(48.dp)
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "Start Round",
-                        color = TextPrimary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp
-                    )
-                }
-            }
-
-            // Create Case
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(160.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(TranslucentCardBg)
-                    .border(2.dp, Brush.linearGradient(colors = listOf(NeonMagenta, NeonBlue)), RoundedCornerShape(24.dp))
-                    .clickable(onClick = onCreateCaseClick)
-                    .padding(16.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        imageVector = Icons.Default.Add,
-                        contentDescription = "Create Case",
-                        tint = NeonMagenta,
-                        modifier = Modifier.size(48.dp)
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "Create Case",
-                        color = TextPrimary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // GetReadyDeck / View Questions Button
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(80.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(TranslucentCardBg)
-                .border(2.dp, Brush.linearGradient(colors = listOf(NeonCyan, NeonMagenta)), RoundedCornerShape(24.dp))
-                .clickable(onClick = onGetReadyDeckClick)
-                .padding(16.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.List,
-                    contentDescription = "GetReadyDeck",
-                    tint = NeonCyan,
-                    modifier = Modifier.size(32.dp)
-                )
-                Spacer(modifier = Modifier.width(16.dp))
-                Text(
-                    text = "GetReadyDeck Library",
-                    color = TextPrimary,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(32.dp))
-
-        // Quick Stats Card
-        GlassCard(
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = "Session Stats",
-                    color = NeonCyan,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceAround
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "${sessionState.cases.size}",
-                            color = TextPrimary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 24.sp
-                        )
-                        Text(
-                            text = "Total cases",
-                            color = TextSecondary,
-                            fontSize = 12.sp
-                        )
-                    }
-
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "${if (sessionState.cases.isEmpty()) 0 else (sessionState.score)}",
-                            color = CorrectGreen,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 24.sp
-                        )
-                        Text(
-                            text = "Last score",
-                            color = TextSecondary,
-                            fontSize = 12.sp
-                        )
-                    }
-                }
-            }
-        }
-    }
     }
 }
 
@@ -472,6 +474,7 @@ fun StudySessionScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .safeDrawingPadding()
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -1779,6 +1782,7 @@ fun SummaryScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .safeDrawingPadding()
             .verticalScroll(scrollState)
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -2308,6 +2312,7 @@ fun CreateCaseScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .safeDrawingPadding()
             .padding(24.dp)
     ) {
         // Screen Header
@@ -2915,6 +2920,7 @@ fun SessionConfigScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .safeDrawingPadding()
             .padding(24.dp)
     ) {
         Row(
@@ -3728,6 +3734,7 @@ fun GetReadyDeckScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .safeDrawingPadding()
                 .padding(24.dp)
         ) {
         // Header
@@ -4435,6 +4442,7 @@ fun ManualReviewScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .safeDrawingPadding()
             .padding(24.dp)
     ) {
         // Header
@@ -4861,6 +4869,7 @@ fun SettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .safeDrawingPadding()
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
