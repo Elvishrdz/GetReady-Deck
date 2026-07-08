@@ -1,9 +1,10 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 package com.kochbananenchips.getreadydeck.util
 
-import platform.AVFoundation.AVAudioSession
-import platform.AVFoundation.AVAudioSessionRecordPermissionDenied
-import platform.AVFoundation.AVAudioSessionRecordPermissionGranted
-import platform.AVFoundation.AVAudioSessionRecordPermissionUndetermined
+import platform.AVFAudio.AVAudioSession
+import platform.AVFAudio.AVAudioSessionRecordPermissionDenied
+import platform.AVFAudio.AVAudioSessionRecordPermissionGranted
+import platform.AVFAudio.AVAudioSessionRecordPermissionUndetermined
 import platform.Foundation.NSURL
 import platform.UIKit.UIApplication
 import platform.UIKit.UIApplicationOpenSettingsURLString

@@ -1,6 +1,8 @@
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 package com.kochbananenchips.getreadydeck.util
 
 import platform.AVFoundation.*
+import platform.AVFAudio.*
 import platform.Foundation.*
 import platform.CoreAudioTypes.*
 
@@ -18,12 +20,12 @@ actual class AudioRecorder actual constructor(private val storageDir: String) {
             val url = NSURL.fileURLWithPath(filePath)
             audioUrl = url
 
-            val settings = mapOf(
+            val settings = mapOf<Any?, Any>(
                 AVFormatIDKey to kAudioFormatMPEG4AAC,
                 AVSampleRateKey to 16000.0,
                 AVNumberOfChannelsKey to 1,
                 AVEncoderAudioQualityKey to AVAudioQualityMin
-            ) as Map<Any?, Any>
+            )
 
             val avRecorder = AVAudioRecorder(url, settings, null)
             avRecorder.meteringEnabled = true
