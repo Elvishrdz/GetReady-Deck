@@ -28,6 +28,8 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -61,7 +63,8 @@ enum class Screen {
     STUDY_SESSION,
     CREATE_CASE,
     GET_READY_DECK,
-    SETTINGS
+    SETTINGS,
+    DECKS
 }
 
 @Composable
@@ -72,6 +75,7 @@ fun App(storageDir: String = ".") {
     val createViewModel = remember { CreateCaseViewModel(repository) }
     val getReadyDeckViewModel = remember { GetReadyDeckViewModel(repository) }
     val settingsViewModel = remember { SettingsViewModel(settingsRepository) }
+    val decksViewModel = remember { DecksViewModel(repository) }
 
     var currentScreen by rememberSaveable { mutableStateOf(Screen.MAIN_MENU) }
 
@@ -103,6 +107,10 @@ fun App(storageDir: String = ".") {
                         onGetReadyDeckClick = {
                             currentScreen = Screen.GET_READY_DECK
                         },
+                        onDecksClick = {
+                            decksViewModel.loadDecks()
+                            currentScreen = Screen.DECKS
+                        },
                         onSettingsClick = {
                             currentScreen = Screen.SETTINGS
                         }
@@ -132,6 +140,10 @@ fun App(storageDir: String = ".") {
                     )
                     Screen.SETTINGS -> SettingsScreen(
                         viewModel = settingsViewModel,
+                        onBackClick = { currentScreen = Screen.MAIN_MENU }
+                    )
+                    Screen.DECKS -> DecksScreen(
+                        viewModel = decksViewModel,
                         onBackClick = { currentScreen = Screen.MAIN_MENU }
                     )
                 }
@@ -225,6 +237,7 @@ fun MainMenuScreen(
     onCreateCaseClick: () -> Unit,
     onStartSessionClick: () -> Unit,
     onGetReadyDeckClick: () -> Unit,
+    onDecksClick: () -> Unit,
     onSettingsClick: () -> Unit
 ) {
     val sessionState by studyViewModel.state.collectAsState()
@@ -405,34 +418,70 @@ fun MainMenuScreen(
                     }
 
                     // GetReadyDeck / Library Button
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(60.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(TranslucentCardBg)
-                            .border(2.dp, Brush.linearGradient(colors = listOf(NeonCyan, NeonMagenta)), RoundedCornerShape(20.dp))
-                            .clickable(onClick = onGetReadyDeckClick)
-                            .padding(12.dp),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(56.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(TranslucentCardBg)
+                                .border(2.dp, Brush.linearGradient(colors = listOf(NeonCyan, NeonMagenta)), RoundedCornerShape(20.dp))
+                                .clickable(onClick = onGetReadyDeckClick)
+                                .padding(8.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.List,
-                                contentDescription = "GetReadyDeck",
-                                tint = NeonCyan,
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "GetReadyDeck Library",
-                                color = TextPrimary,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.List,
+                                    contentDescription = "GetReadyDeck",
+                                    tint = NeonCyan,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Library",
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(56.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(TranslucentCardBg)
+                                .border(2.dp, Brush.linearGradient(colors = listOf(NeonCyan, NeonBlue)), RoundedCornerShape(20.dp))
+                                .clickable(onClick = onDecksClick)
+                                .padding(8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Build,
+                                    contentDescription = "Decks",
+                                    tint = NeonCyan,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Decks",
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp
+                                )
+                            }
                         }
                     }
                 }
@@ -548,15 +597,16 @@ fun MainMenuScreen(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // GetReadyDeck / View Questions Button
+                // GetReadyDeck / View Questions Button
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(80.dp)
+                        .height(68.dp)
                         .clip(RoundedCornerShape(24.dp))
                         .background(TranslucentCardBg)
                         .border(2.dp, Brush.linearGradient(colors = listOf(NeonCyan, NeonMagenta)), RoundedCornerShape(24.dp))
                         .clickable(onClick = onGetReadyDeckClick)
-                        .padding(16.dp),
+                        .padding(12.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Row(
@@ -567,14 +617,48 @@ fun MainMenuScreen(
                             imageVector = Icons.Default.List,
                             contentDescription = "GetReadyDeck",
                             tint = NeonCyan,
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(24.dp)
                         )
-                        Spacer(modifier = Modifier.width(16.dp))
+                        Spacer(modifier = Modifier.width(12.dp))
                         Text(
                             text = "GetReadyDeck Library",
                             color = TextPrimary,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp
+                            fontSize = 18.sp
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Configure Decks Button
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(68.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(TranslucentCardBg)
+                        .border(2.dp, Brush.linearGradient(colors = listOf(NeonCyan, NeonBlue)), RoundedCornerShape(24.dp))
+                        .clickable(onClick = onDecksClick)
+                        .padding(12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Build,
+                            contentDescription = "Configure Decks",
+                            tint = NeonCyan,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = "Configure Decks",
+                            color = TextPrimary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp
                         )
                     }
                 }
@@ -6830,6 +6914,191 @@ fun SettingsScreen(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp
                             )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun DecksScreen(
+    viewModel: DecksViewModel,
+    onBackClick: () -> Unit
+) {
+    val state by viewModel.state.collectAsState()
+
+    LaunchedEffect(Unit) {
+        viewModel.loadDecks()
+    }
+
+    if (state.showMessageDialog) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissMessageDialog() },
+            title = { Text(text = state.messageDialogTitle, color = TextPrimary, fontWeight = FontWeight.Bold) },
+            text = { Text(text = state.messageDialogBody, color = TextSecondary) },
+            confirmButton = {
+                TextButton(onClick = { viewModel.dismissMessageDialog() }) {
+                    Text("OK", color = NeonCyan, fontWeight = FontWeight.Bold)
+                }
+            },
+            containerColor = DarkBgStart,
+            titleContentColor = TextPrimary,
+            textContentColor = TextSecondary,
+            modifier = Modifier.border(1.dp, NeonCyan.copy(alpha = 0.5f), RoundedCornerShape(28.dp))
+        )
+    }
+
+    if (state.showMigrationWarning) {
+        AlertDialog(
+            onDismissRequest = { viewModel.cancelMigration() },
+            title = { Text(text = "Migrar Formato", color = TextPrimary, fontWeight = FontWeight.Bold) },
+            text = { Text(text = state.migrationWarningMessage, color = TextSecondary) },
+            confirmButton = {
+                TextButton(onClick = { viewModel.confirmMigration() }) {
+                    Text("Continuar", color = NeonCyan, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.cancelMigration() }) {
+                    Text("Cancelar", color = TextSecondary)
+                }
+            },
+            containerColor = DarkBgStart,
+            titleContentColor = TextPrimary,
+            textContentColor = TextSecondary,
+            modifier = Modifier.border(1.dp, NeonMagenta.copy(alpha = 0.5f), RoundedCornerShape(28.dp))
+        )
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isLandscape = maxWidth > maxHeight
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(if (isLandscape) 12.dp else 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBackClick) {
+                        Icon(imageVector = Icons.Default.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Configure Decks",
+                        style = AppTypography.titleLarge.copy(fontSize = 22.sp),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Brush.horizontalGradient(colors = listOf(NeonCyan, NeonBlue)))
+                        .clickable { viewModel.importDeck() }
+                        .padding(vertical = 8.dp, horizontal = 16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Import Deck",
+                        color = DarkBgStart,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(if (isLandscape) 8.dp else 24.dp))
+
+            GlassCard(
+                modifier = Modifier.fillMaxWidth().weight(1f)
+            ) {
+                if (state.isLoading) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = NeonCyan)
+                    }
+                } else if (state.categories.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "No decks/categories available. Go create some questions first!",
+                            color = TextSecondary,
+                            textAlign = TextAlign.Center,
+                            fontSize = 16.sp
+                        )
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = "Available Categories (Decks)",
+                            color = NeonCyan,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 16.sp
+                        )
+
+                        state.categories.forEach { category ->
+                            val count = state.categoryCounts[category] ?: 0
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Color.White.copy(alpha = 0.03f))
+                                    .border(1.dp, TranslucentCardBorder, RoundedCornerShape(16.dp))
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column {
+                                    Text(
+                                        text = category,
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 16.sp
+                                    )
+                                    Text(
+                                        text = "$count question" + (if (count == 1) "" else "s"),
+                                        color = TextSecondary,
+                                        fontSize = 13.sp
+                                    )
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .border(1.dp, NeonMagenta, RoundedCornerShape(12.dp))
+                                        .clickable { viewModel.exportDeck(category) }
+                                        .padding(vertical = 6.dp, horizontal = 12.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Default.Share,
+                                            contentDescription = "Export",
+                                            tint = NeonMagenta,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "Export",
+                                            color = NeonMagenta,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

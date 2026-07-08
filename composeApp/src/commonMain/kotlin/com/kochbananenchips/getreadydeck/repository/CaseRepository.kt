@@ -19,6 +19,7 @@ import kotlinx.coroutines.sync.withLock
 interface CaseRepository {
     suspend fun getQuestions(): List<UniversalQuestion>
     suspend fun saveQuestion(question: UniversalQuestion)
+    suspend fun saveQuestions(questions: List<UniversalQuestion>)
     suspend fun deleteQuestion(id: String)
 }
 
@@ -594,6 +595,61 @@ class FileCaseRepository(
 
         current.removeAll { it.id == question.id }
         current.add(question)
+        saveQuestionsInternal(current)
+    }
+
+    override suspend fun saveQuestions(questions: List<UniversalQuestion>): Unit = mutex.withLock {
+        // Create backup copy of data first before modifying
+        try {
+            val backupPath = "$storageDir/cases.json.bak".toPath()
+            if (fileSystem.exists(filePath)) {
+                fileSystem.copy(filePath, backupPath)
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+
+        val current = try {
+            if (fileSystem.exists(filePath)) {
+                val jsonStr = fileSystem.read(filePath) {
+                    readUtf8()
+                }
+                try {
+                    json.decodeFromString(ListSerializer(UniversalQuestion.serializer()), jsonStr).toMutableList()
+                } catch (e: Exception) {
+                    val legacyCases = json.decodeFromString(ListSerializer(CaseSerializer), jsonStr)
+                    legacyCases.map { case ->
+                        UniversalQuestion(
+                            id = case.id,
+                            category = case.category,
+                            defaultType = case.type,
+                            variants = mapOf(case.type to case)
+                        )
+                    }.toMutableList()
+                }
+            } else {
+                defaultCases.map { case ->
+                    UniversalQuestion(
+                        id = case.id,
+                        category = case.category,
+                        defaultType = case.type,
+                        variants = mapOf(case.type to case)
+                    )
+                }.toMutableList()
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            mutableListOf()
+        }
+
+        for (question in questions) {
+            val existingIndex = current.indexOfFirst { it.id == question.id }
+            if (existingIndex != -1) {
+                current[existingIndex] = question
+            } else {
+                current.add(question)
+            }
+        }
         saveQuestionsInternal(current)
     }
 
